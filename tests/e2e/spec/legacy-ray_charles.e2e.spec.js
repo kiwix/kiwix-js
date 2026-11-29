@@ -354,7 +354,8 @@ function runTests (driver, modes, keepDriver) {
                 const result = await driver.executeScript(measurePrintLayout);
                 assert.equal(result.calls, 1);
                 assert.ok(result.printed, 'The application did not prepare a print layout');
-                assert.ok(Math.abs(result.printed.width - result.printed.viewport) <= 1, 'Printed article does not fill the page width');
+                assert.ok(Math.abs(result.printed.width - result.printed.viewport) <= 1,
+                    'Printed article width ' + result.printed.width + ' does not fill the available viewport width ' + result.printed.viewport);
                 assert.ok(Math.abs(result.printed.left) <= 1, 'A sidebar gutter remains in the printed article');
                 assert.ok(result.printed.headingLeft >= 0, 'The printed heading is clipped');
                 assert.equal(result.printed.navigationDisplay, 'none');

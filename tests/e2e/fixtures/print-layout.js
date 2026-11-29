@@ -37,7 +37,8 @@ export default function measurePrintLayout () {
             return {
                 width: content.getBoundingClientRect().width,
                 left: content.getBoundingClientRect().left,
-                viewport: articleWindow.innerWidth,
+                // Exclude screen scrollbars while exercising print CSS without a native dialog.
+                viewport: doc.documentElement.clientWidth,
                 height: main.clientHeight,
                 scrollHeight: main.scrollHeight,
                 scrollTop: main.scrollTop,
