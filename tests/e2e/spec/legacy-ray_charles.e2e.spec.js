@@ -27,6 +27,7 @@ import { By, Key, WebDriver, until } from 'selenium-webdriver';
 // import firefox from 'selenium-webdriver/firefox.js';
 import assert from 'assert';
 import paths from '../paths.js';
+import measurePrintLayout from '../fixtures/print-layout.js';
 
 // Get the BrowserStack environment variable
 const BROWSERSTACK = !!process.env.BROWSERSTACK_LOCAL_IDENTIFIER;
@@ -312,6 +313,58 @@ function runTests (driver, modes, keepDriver) {
                 // Assert that the article content matches the expected value
                 assert.equal('Instrumentation by the Ray Charles Orchestra', elementText);
                 await driver.switchTo().defaultContent();
+            });
+
+            it('Print the article from the toolbar and from keyboard focus inside the iframe', async function () {
+                if (!serviceWorkerAPI) this.skip();
+                const result = await driver.executeScript(function () {
+                    var articleWindow = document.getElementById('articleContent').contentWindow;
+                    var originalPrint = articleWindow.print;
+                    var printCalls = 0;
+                    articleWindow.print = function () {
+                        printCalls++;
+                        var afterPrint = articleWindow.document.createEvent('Event');
+                        afterPrint.initEvent('afterprint', false, false);
+                        articleWindow.dispatchEvent(afterPrint);
+                    };
+                    try {
+                        document.getElementById('printButton').click();
+                        var toolbarEvent = document.createEvent('Event');
+                        toolbarEvent.initEvent('keydown', true, true);
+                        toolbarEvent.key = 'p';
+                        toolbarEvent.ctrlKey = true;
+                        document.dispatchEvent(toolbarEvent);
+                        var articleEvent = articleWindow.document.createEvent('Event');
+                        articleEvent.initEvent('keydown', true, true);
+                        articleEvent.key = 'p';
+                        articleEvent.metaKey = true;
+                        articleWindow.dispatchEvent(articleEvent);
+                        return { calls: printCalls, toolbarPrevented: toolbarEvent.defaultPrevented, articlePrevented: articleEvent.defaultPrevented };
+                    } finally {
+                        articleWindow.print = originalPrint;
+                    }
+                });
+                assert.equal(result.calls, 3);
+                assert.equal(result.toolbarPrevented, true);
+                assert.equal(result.articlePrevented, true);
+            });
+
+            it('Print a full-width scrollable article and restore its reading layout', async function () {
+                if (!serviceWorkerAPI) this.skip();
+                const result = await driver.executeScript(measurePrintLayout);
+                assert.equal(result.calls, 1);
+                assert.ok(result.printed, 'The application did not prepare a print layout');
+                assert.ok(Math.abs(result.printed.width - result.printed.viewport) <= 1, 'Printed article does not fill the page width');
+                assert.ok(Math.abs(result.printed.left) <= 1, 'A sidebar gutter remains in the printed article');
+                assert.ok(result.printed.headingLeft >= 0, 'The printed heading is clipped');
+                assert.equal(result.printed.navigationDisplay, 'none');
+                assert.equal(result.printed.codeFits, true);
+                assert.ok(result.printed.height >= result.printed.scrollHeight - 1, 'Scrollable article content is still clipped');
+                assert.equal(result.restored.width, result.reading.width);
+                assert.equal(result.restored.left, result.reading.left);
+                assert.equal(result.restored.height, result.reading.height);
+                assert.equal(result.restored.scrollTop, result.reading.scrollTop);
+                assert.equal(result.restored.overrides, 0);
             });
 
             it('Check for popover functionality when focusing link', async function () {

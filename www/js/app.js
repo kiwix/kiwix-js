@@ -2651,6 +2651,7 @@ function articleLoadedSW (iframeArticleContent) {
 
     var iframeWindow = iframeArticleContent.contentWindow;
     if (iframeWindow) {
+        iframeWindow.addEventListener('keydown', uiUtil.handlePrintEvent);
         // Configure home key press to focus #prefix only if the feature is in active state
         if (params.useHomeKeyToFocusSearchBar) { iframeWindow.onkeydown = focusPrefixOnHomeKey; }
         // Add event listeners to iframe window to check for links to external resources and for actions that trigger popovers
@@ -2662,6 +2663,7 @@ function articleLoadedSW (iframeArticleContent) {
         }
         // Reset UI when the article is unloaded
         iframeArticleContent.contentWindow.onunload = function () {
+            iframeWindow.removeEventListener('keydown', uiUtil.handlePrintEvent);
             iframeArticleContent.loader = false;
             // remove eventListener to avoid memory leaks
             // iframeArticleContent.contentWindow.removeEventListener('keydown', focusPrefixOnHomeKey);
@@ -3321,10 +3323,12 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
             anchorParameter = '';
         }
         if (iframeArticleContent.contentWindow) {
+            iframeArticleContent.contentWindow.addEventListener('keydown', uiUtil.handlePrintEvent);
             // Configure home key press to focus #prefix only if the feature is in active state
             if (params.useHomeKeyToFocusSearchBar) { iframeArticleContent.contentWindow.addEventListener('keydown', focusPrefixOnHomeKey); }
             // when unloaded remove eventListener to avoid memory leaks
             iframeArticleContent.contentWindow.onunload = function () {
+                iframeArticleContent.contentWindow.removeEventListener('keydown', uiUtil.handlePrintEvent);
                 iframeArticleContent.contentWindow.removeEventListener('keydown', focusPrefixOnHomeKey);
             };
         }
@@ -3773,5 +3777,9 @@ function goToMainArticle () {
         }
     });
 }
+
+document.getElementById('printButton').addEventListener('click', uiUtil.handlePrintEvent);
+// Handle Ctrl/Cmd+P in the toolbar as well as in the article.
+document.addEventListener('keydown', uiUtil.handlePrintEvent);
 
 export default {};
