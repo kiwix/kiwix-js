@@ -327,17 +327,15 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
     search.scanCount = 0;
     // Launch a full-text search if possible
     if (LZ) {
-        that.findDirEntriesFromFullTextSearch(search, dirEntries).then(function (fullTextDirEntries) {
+        that.findDirEntriesFromFullTextSearch(search, dirEntries).catch(function (err) {
+            console.error('Full-text search failed:', err);
+            return dirEntries;
+        }).then(function (fullTextDirEntries) {
             // If user initiated a new search, cancel this one
             // In particular, do not set the search status back to 'complete'
             // as that would cause outdated results to unexpectedly pop up
             if (search.status === 'cancelled') return callback([], search);
             dirEntries = fullTextDirEntries;
-            search.status = 'complete';
-            callback(dirEntries, search);
-        }).catch(function (err) {
-            console.error('Full-text search failed:', err);
-            if (search.status === 'cancelled') return callback([], search);
             search.status = 'complete';
             callback(dirEntries, search);
         });
