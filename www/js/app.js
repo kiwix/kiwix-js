@@ -2636,6 +2636,8 @@ function articleLoadedSW (iframeArticleContent) {
     document.getElementById('cachingAssets').textContent = translateUI.t('spinner-caching-assets') || 'Caching assets...';
     document.getElementById('cachingAssets').style.display = 'none';
     uiUtil.spinnerDisplay(false);
+    // A new article has loaded (from a link, Back/Forward or a search), so close the ToC, which would still list the previous article's headings
+    uiUtil.closeTOC();
     // Set the requested appTheme - applyAppTheme will handle fallbacks silently
     uiUtil.applyAppTheme(params.appTheme);
     uiUtil.applyArticleWidth(iframeArticleContent.contentDocument);
@@ -3318,6 +3320,8 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         uiUtil.applyAppTheme(params.appTheme);
         uiUtil.applyArticleWidth(iframeContentDocument);
         uiUtil.applyArticleFontSize(iframeContentDocument);
+        // Close the ToC, which would still list the previous article's headings
+        uiUtil.closeTOC();
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
 

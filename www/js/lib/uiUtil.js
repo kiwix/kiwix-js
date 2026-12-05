@@ -2021,6 +2021,7 @@ export default {
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
     setUpTOC: setUpTOC,
+    closeTOC: closeTOC,
     toggleNavbar: toggleNavbar,
     removeUrlParameters: removeUrlParameters,
     displayActiveContentWarning: displayActiveContentWarning,
