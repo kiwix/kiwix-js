@@ -290,7 +290,7 @@ function runTests (driver, modes, keepDriver) {
                 await driver.sleep(2000);
 
                 // Check the content of the loaded article
-                let elementText = '';
+                let elementText;
                 try {
                     elementText = await driver.executeScript('return document.getElementById("mwYw").textContent;');
                 } catch (e) {
