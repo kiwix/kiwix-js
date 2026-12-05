@@ -2002,6 +2002,98 @@ function attachArticleListEventListeners(findDirEntryCallback, appstate) {
 
 
 /**
+ * Lets viewport-sized article containers paginate, without changing the reading layout.
+ * @param {Window} articleWindow The window containing the article
+ * @returns {Function} Restores the document after printing or a failed print call
+ */
+function prepareArticleForPrint (articleWindow) {
+    const doc = articleWindow.document;
+    const previousStyle = doc.querySelector('style[data-kiwix-print-layout]');
+    if (previousStyle) previousStyle.restoreKiwixPrintLayout();
+    const expanded = [];
+    const attribute = 'data-kiwix-print-expand';
+    function expand (element) {
+        if (expanded.some(function (entry) { return entry.element === element; })) return;
+        expanded.push({ element: element, previous: element.getAttribute(attribute), top: element.scrollTop, left: element.scrollLeft });
+        element.setAttribute(attribute, '');
+    }
+    expand(doc.documentElement);
+    expand(doc.body);
+    Array.prototype.forEach.call(doc.body.querySelectorAll('*'), function (element) {
+        // A long article may scroll inside a fixed-height main element (e.g. DevDocs).
+        // Its ancestors can also clip it, even if their own scrollHeight looks normal.
+        if (element.scrollHeight <= element.clientHeight + 1) return;
+        const overflow = articleWindow.getComputedStyle(element).overflowY;
+        if (!/^(auto|scroll|hidden|clip)$/.test(overflow)) return;
+        for (let container = element; container; container = container.parentElement) expand(container);
+    });
+    const style = doc.createElement('style');
+    style.setAttribute('data-kiwix-print-layout', '');
+    style.media = 'print';
+    style.textContent = '[' + attribute + '] { height: auto !important; min-height: 0 !important; ' +
+        'max-height: none !important; overflow: visible !important; position: static !important; ' +
+        'contain: none !important; transform: none !important; }';
+    // DevDocs hides its navigation in print, but later screen rules leave the sidebar gutter.
+    if (doc.querySelector('._app > ._container > main._content > ._page')) {
+        const pageSelector = '._app > ._container > ._content > ._page';
+        style.textContent += ' ._app > devdocs-navbar, ._app > ._sidebar { display: none !important; }' +
+            ' ._app > ._container, ._app > ._container > ._content, ._app > ._container > ._content > ._page {' +
+            ' margin: 0 !important; padding: 0 !important; width: auto !important; max-width: none !important; }' +
+            ' ' + ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'].map(function (tag) { return pageSelector + ' ' + tag; }).join(', ') +
+            ' { margin-left: 0 !important; margin-right: 0 !important; }' +
+            ' ' + pageSelector + ' pre, ' + pageSelector + ' pre code {' +
+            ' white-space: pre-wrap !important; word-wrap: break-word !important; overflow-wrap: break-word !important; }';
+    }
+    doc.head.appendChild(style);
+    function restore () {
+        if (style.parentNode) style.parentNode.removeChild(style);
+        expanded.forEach(function (entry) {
+            if (entry.previous === null) entry.element.removeAttribute(attribute);
+            else entry.element.setAttribute(attribute, entry.previous);
+            entry.element.scrollTop = entry.top;
+            entry.element.scrollLeft = entry.left;
+        });
+        articleWindow.removeEventListener('afterprint', restore);
+        articleWindow.removeEventListener('pagehide', restore);
+    }
+    articleWindow.addEventListener('afterprint', restore);
+    articleWindow.addEventListener('pagehide', restore);
+    style.restoreKiwixPrintLayout = restore;
+    return restore;
+}
+
+/**
+ * Prints the content of the article iframe instead of the whole page
+ * @returns {Boolean} Whether an article window could be asked to print
+ */
+function printArticleContent () {
+    let restoreLayout;
+    try {
+        const articleDoc = getArticleDocument();
+        const articleWindow = articleDoc && articleDoc.defaultView;
+        // The placeholder document has an empty body until an article is loaded.
+        if (!articleDoc || !articleDoc.body || !articleDoc.body.hasChildNodes() || typeof articleWindow.print !== 'function') return false;
+        articleWindow.focus();
+        restoreLayout = prepareArticleForPrint(articleWindow);
+        articleWindow.print();
+        return true;
+    } catch (err) {
+        if (restoreLayout) restoreLayout();
+        // Leave the browser's own print action available if the frame is inaccessible.
+        console.warn('Unable to print the article:', err);
+        return false;
+    }
+}
+
+function handlePrintEvent (event) {
+    if (event.defaultPrevented) return;
+    if (event.type === 'keydown' &&
+        (!(event.ctrlKey || event.metaKey) || event.altKey || event.repeat || !/^p$/i.test(event.key))) return;
+    // Only replace the browser's action when we can print the article.
+    if (printArticleContent()) event.preventDefault();
+}
+
+/**
  * Functions and classes exposed by this module
  */
 export default {
@@ -2039,6 +2131,8 @@ export default {
     warnAndOpenExternalLinkInNewTab: warnAndOpenExternalLinkInNewTab,
     closestAnchorEnclosingElement: closestAnchorEnclosingElement,
     getBrowserLanguage: getBrowserLanguage,
+    printArticleContent: printArticleContent,
+    handlePrintEvent: handlePrintEvent,
     returnToCurrentPage: returnToCurrentPage,
     fromSection: fromSection,
     handleTitleClick: handleTitleClick,
