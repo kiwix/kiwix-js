@@ -28,7 +28,7 @@ a [Vite server](https://vitejs.dev/) with Hot Module Replacement (this means rea
 [ESLint](https://eslint.org/) code parser that will pick up many issues in your code and ensure good coding style. It is therefore strongly recommended that you
 do a one-time setup before you start coding, like this:
 
-* If you do not have them, install NodeJS, NPM and Git. You can find a guide for Linux/WSL
+* If you do not have them, install NodeJS (version 20.19 or later in the 20.x line, or 22.12 or later), NPM and Git. You can find a guide for Linux/WSL
   [here](https://learn.microsoft.com/en-us/windows/dev-environment/javascript/nodejs-on-wsl#install-nvm-nodejs-and-npm),
   and for Windows [here](https://learn.microsoft.com/en-us/windows/dev-environment/javascript/nodejs-on-windows);
 * Create a personal fork  of Kiwix JS and clone it locally (for more details, see [Kiwix guidelines](https://github.com/kiwix/overview/blob/main/CONTRIBUTING.md));
