@@ -345,8 +345,11 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
     var dirEntries = [];
     search.scanCount = 0;
     // Launch a full-text search if possible
-    if (LZ) {
+    // The title search waits for the full-text search only while it is still running
+    var fullTextRunning = !!LZ;
+    if (fullTextRunning) {
         that.findDirEntriesFromFullTextSearch(search, dirEntries).then(function (fullTextDirEntries) {
+            fullTextRunning = false;
             // If user initiated a new search, cancel this one
             // In particular, do not set the search status back to 'complete'
             // as that would cause outdated results to unexpectedly pop up
@@ -356,9 +359,10 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
             callback(dirEntries, search);
         }).catch(function (err) {
             console.error('Full-text search failed', err);
+            fullTextRunning = false;
             if (search.status === 'cancelled') return;
             // If the title search has already finished, it is waiting for this search, so we complete it with the title
-            // results; otherwise, now that LZ is unset, the title search will complete itself
+            // results; otherwise, the title search will complete itself, as if libzim had never been started
             if (search.type === 'fulltext') {
                 search.status = 'complete';
                 callback(dirEntries, search);
@@ -398,7 +402,7 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
         if (search.status === 'cancelled') return callback([], search);
         if (prefixVariants.length === 0 || dirEntries.length >= search.size) {
             // We have found all the title-search entries we are going to get, so indicate search type if we're still searching
-            if (LZ && search.status !== 'complete') search.type = 'fulltext';
+            if (fullTextRunning && search.status !== 'complete') search.type = 'fulltext';
             else search.status = 'complete';
             return callback(dirEntries, search);
         }
