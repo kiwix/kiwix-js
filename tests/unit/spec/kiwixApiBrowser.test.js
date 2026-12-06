@@ -113,7 +113,33 @@ describe('kiwixApiBrowser', function () {
         expect((await api.getInfo()).data.libzim.state).to.equal('ready');
     });
 
-    it('rejects split archives before asking the manager to initialize', async function () {
+    it('reads deferred metadata via archive.getMetadata() in getInfo()', async function () {
+        const archive = makeArchive('deferred', []);
+        archive.title = '';
+        archive.description = '';
+        archive.date = '';
+        archive.getMetadata = function (key, cb) {
+            const values = { Title: 'Loaded Title', Description: 'Loaded Description', Date: '2026-01-01' };
+            setTimeout(function () { cb(values[key] || ''); }, 0);
+        };
+        const manager = {
+            activeArchive: null,
+            setArchive: function (active) { this.activeArchive = active; },
+            initialize: function () { return Promise.resolve(); },
+            getState: function () { return 'not-initialized'; },
+            call: function () { return Promise.resolve({}); }
+        };
+        const api = makeAdapter(function () { return archive; }, manager);
+        const info = await api.getInfo(null);
+
+        expect(info.ok).to.equal(true);
+        expect(info.data.title).to.equal('Loaded Title');
+        expect(info.data.description).to.equal('Loaded Description');
+        expect(info.data.date).to.equal('2026-01-01');
+        expect(info.data.supported).to.equal(true);
+    });
+
+    it('reports split archives as unsupported in getInfo while preserving metadata and rejecting worker calls', async function () {
         const archive = makeArchive('split', []);
         archive.file._files[0].name = 'split.zimaa';
         let initializeCalls = 0;
@@ -121,13 +147,18 @@ describe('kiwixApiBrowser', function () {
             activeArchive: null,
             setArchive: function (active) { this.activeArchive = active; },
             initialize: function () { initializeCalls++; return Promise.resolve(); },
-            isActive: function (active) { return this.activeArchive === active; },
             getState: function () { return 'not-initialized'; },
             call: function () { return Promise.resolve({ suggestions: [] }); }
         };
         const api = makeAdapter(function () { return archive; }, manager);
-        const result = await api.suggest({ prefix: 'query' });
 
+        const info = await api.getInfo();
+        expect(info.ok).to.equal(true);
+        expect(info.data.title).to.equal('split');
+        expect(info.data.supported).to.equal(false);
+        expect(info.data.libzim).to.deep.equal({ state: 'unsupported', reason: 'split_zim' });
+
+        const result = await api.suggest({ prefix: 'query' });
         expect(result.ok).to.equal(false);
         expect(result.error.code).to.equal('UNSUPPORTED_ARCHIVE');
         expect(initializeCalls).to.equal(0);
@@ -139,8 +170,15 @@ describe('kiwixApiBrowser', function () {
         const manager = {
             activeArchive: null,
             setArchive: function (archive) { this.activeArchive = archive; },
-            initialize: function (archive) { initializedArchives.push(archive); return Promise.resolve(); },
-            isActive: function (archive) { return this.activeArchive === archive; },
+            initialize: function (archive) {
+                if (this.activeArchive !== archive) {
+                    const err = new Error('Archive changed');
+                    err.code = 'ARCHIVE_CHANGED';
+                    return Promise.reject(err);
+                }
+                initializedArchives.push(archive);
+                return Promise.resolve();
+            },
             getState: function () { return 'not-initialized'; },
             call: function () { return Promise.resolve({ suggestions: [] }); }
         };
@@ -168,7 +206,6 @@ describe('kiwixApiBrowser', function () {
             activeArchive: null,
             setArchive: function (active) { this.activeArchive = active; },
             initialize: function () { return Promise.resolve(); },
-            isActive: function (active) { return this.activeArchive === active; },
             getState: function () { return 'ready'; },
             call: function () {
                 return Promise.resolve({ content: new TextEncoder().encode('<figure><img src="cover.jpg" alt="Cover"><figcaption>Caption text</figcaption></figure>'), mimetype: 'text/html' });
@@ -176,7 +213,7 @@ describe('kiwixApiBrowser', function () {
         };
         try {
             const api = makeAdapter(function () { return archive; }, manager, { extractArticle: undefined });
-            const result = await api.getArticle({ path: 'A/Article.html' });
+            const result = await api.getArticle({ path: 'A/Article.html', includeImages: true });
             expect(result.data.images).to.deep.equal([{ path: 'A/cover.jpg', alt: 'Cover', caption: 'Caption text', source: 'archive', isExternal: false, isEmbedded: false }]);
         } finally {
             globalThis.DOMParser = originalDOMParser;

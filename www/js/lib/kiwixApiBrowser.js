@@ -39,6 +39,7 @@ function readMetadataField (archive, property, key) {
                 resolve(value || '');
             });
         } catch (err) {
+            console.warn('Could not read ZIM metadata for ' + key, err);
             resolve('');
         }
     });

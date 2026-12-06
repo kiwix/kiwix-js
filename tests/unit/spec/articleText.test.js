@@ -108,10 +108,42 @@ describe('articleText', function () {
             .to.throw('Unsupported article content type');
     });
 
-    it('requires rendering for an empty HTML body redirected by meta refresh', function () {
+    it('collapses whitespace runs across adjacent block and inline nodes', function () {
+        const html = '<article><h2>Section</h2><div> \n </div><ul><li>First</li><li>Second</li></ul><div>   </div><p>After</p></article>';
+        const extracted = articleText.extractHtmlArticle(html);
+
+        expect(extracted.text).to.not.match(/\n +\n/);
+        expect(extracted.text).to.not.match(/\n{3,}/);
+        expect(extracted.sections[0].text).to.not.match(/^\s/);
+        expect(extracted.text).to.equal('Section\n\nFirst\nSecond\n\nAfter');
+    });
+
+    it('extracts captions from Wikipedia thumbnails and infoboxes', function () {
+        const html = '<article>' +
+            '<table class="infobox"><tbody><tr><td><span><img src="../I/hero.jpg" alt="Hero"></span><div>Infobox caption</div></td></tr></tbody></table>' +
+            '<div class="thumb tright"><div class="thumbinner"><img src="../I/thumb.jpg" alt="Thumb"><div class="thumbcaption">Thumb caption</div></div></div>' +
+            '<p>Body text.</p></article>';
+        const extracted = articleText.extractHtmlArticle(html, 'A/Article.html');
+
+        expect(extracted.images).to.deep.equal([
+            { path: 'I/hero.jpg', alt: 'Hero', caption: 'Infobox caption', source: 'archive', isExternal: false, isEmbedded: false },
+            { path: 'I/thumb.jpg', alt: 'Thumb', caption: 'Thumb caption', source: 'archive', isExternal: false, isEmbedded: false }
+        ]);
+    });
+
+    it('resolves internal meta-refresh stubs to a redirectPath', function () {
+        const extracted = articleText.extractHtmlArticle(
+            '<html><head><meta HTTP-EQUIV="ReFrEsH" content="0;URL=../B/target.html#section"></head><body></body></html>',
+            'A/stub.html'
+        );
+
+        expect(extracted).to.deep.equal({ redirectPath: 'B/target.html' });
+    });
+
+    it('requires rendering for an empty HTML body redirected externally by meta refresh', function () {
         let error;
         try {
-            articleText.extractHtmlArticle('<html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"><meta HTTP-EQUIV="ReFrEsH" content="0;URL=index.html#learn"></head><body></body></html>');
+            articleText.extractHtmlArticle('<html><head><meta http-equiv="refresh" content="0;url=https://example.org/app"></head><body></body></html>', 'A/stub.html');
         } catch (caught) {
             error = caught;
         }
