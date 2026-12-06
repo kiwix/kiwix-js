@@ -84,6 +84,55 @@ describe('libzimWorkerManager archive switching', function () {
         expect(await directRead).to.deep.equal({ action: 'getEntryByPath' });
     });
 
+    it('ignores late worker init failure from B after C has started loading so C becomes selected', async function () {
+        const originalUseLibzim = globalThis.params.useLibzim;
+        const originalLibzimMode = globalThis.params.libzimMode;
+        globalThis.params.useLibzim = true;
+        globalThis.params.libzimMode = 'wasm';
+        try {
+            let resolveCFile;
+            const fs = await import('fs');
+            const path = await import('path');
+            const zimBuf = fs.readFileSync(path.resolve('tests/zims/foo-zstd/foo-zstd.zim'));
+            const makeBlob = function (name) {
+                const blob = new Blob([zimBuf]);
+                blob.name = name;
+                return blob;
+            };
+            const storageB = { get: function () { return Promise.resolve(makeBlob('b.zim')); } };
+            const storageC = { get: function () { return new Promise(function (resolve) { resolveCFile = resolve; }); } };
+
+            const bErrors = [];
+            const cReady = [];
+            const archiveB = new zimArchiveModule.ZIMArchive(storageB, 'b.zim', function () {}, function (msg) { bErrors.push(msg); });
+            while (workers.length < 1) await new Promise(function (resolve) { setTimeout(resolve, 5); });
+            expect(libzimWorkerManager.isActive(archiveB)).to.equal(true);
+
+            // Start loading C while B's worker is still initializing and C's file read is pending
+            const archiveC = new zimArchiveModule.ZIMArchive(storageC, 'c.zim', function (archive) { cReady.push(archive); }, function () {});
+            expect(libzimWorkerManager.isLatestLoad(archiveC)).to.equal(true);
+
+            // B's worker fails while B is still activeArchive
+            workers[0].onerror({ message: 'B worker init failed' });
+            await new Promise(function (resolve) { setTimeout(resolve, 10); });
+
+            expect(bErrors).to.deep.equal([]);
+            expect(libzimWorkerManager.isLatestLoad(archiveC)).to.equal(true);
+
+            // Now C's file read resolves and C's worker initializes cleanly
+            resolveCFile(makeBlob('c.zim'));
+            while (workers.length < 2) await new Promise(function (resolve) { setTimeout(resolve, 5); });
+            workers[1].finishInitialization();
+            while (cReady.length < 1) await new Promise(function (resolve) { setTimeout(resolve, 5); });
+
+            expect(cReady).to.deep.equal([archiveC]);
+            expect(libzimWorkerManager.isActive(archiveC)).to.equal(true);
+        } finally {
+            globalThis.params.useLibzim = originalUseLibzim;
+            globalThis.params.libzimMode = originalLibzimMode;
+        }
+    });
+
     it('suppresses late file-read errors from an older ZIMArchive load after a newer load starts', async function () {
         let rejectOldRead;
         const oldStorage = {

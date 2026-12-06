@@ -152,13 +152,13 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                     var libzimReaderType = workerConfig.type;
                     console.log('[DEBUG] Instantiating libzim ' + libzimReaderType + ' Web Worker...');
                     libzimWorkerManager.initialize(that, that.file._files, workerConfig.url).then(function () {
-                        if (!libzimWorkerManager.isActive(that)) return;
+                        if (!libzimWorkerManager.isActive(that) || !libzimWorkerManager.isLatestLoad(that)) return;
                         // If user is using libzim for reading the file, we have delayed the callback till now
                         if (params.useLibzim) whenZimReady();
                         // The API panel reads this value when it is shown
                         params.searchProvider = 'fulltext: ' + libzimReaderType;
                     }).catch(function (err) {
-                        if (!libzimWorkerManager.isActive(that)) return;
+                        if (!libzimWorkerManager.isActive(that) || !libzimWorkerManager.isLatestLoad(that)) return;
                         params.searchProvider += ': ERROR';
                         console.error('The libzim worker could not be instantiated!', err);
                         if (params.useLibzim && typeof callbackError === 'function') {
