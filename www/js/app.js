@@ -36,6 +36,7 @@ import settingsStore from './lib/settingsStore.js';
 import abstractFilesystemAccess from './lib/abstractFilesystemAccess.js';
 import translateUI from './lib/translateUI.js';
 import kiwixLibrary from './lib/kiwixLibrary.js';
+import util from './lib/util.js';
 import kiwixApiBrowser from './lib/kiwixApiBrowser.js';
 import libzimWorkerManager from './lib/libzimWorkerManager.js';
 
@@ -169,7 +170,7 @@ function resizeIFrame () {
         } else {
             // Get  header height *including* its bottom margin
             const headerHeight = parseFloat(headerStyles.height) + parseFloat(headerStyles.marginBottom);
-            articleContainer.style.height = window.innerHeight - headerHeight + 'px';
+            articleContainer.style.height = uiUtil.getArticleIframeHeight(window.innerHeight - headerHeight);
             // Hide the scrollbar of Configure / About
             region.style.overflowY = 'hidden';
         }
@@ -200,6 +201,7 @@ function resizeIFrame () {
 
 document.addEventListener('DOMContentLoaded', function () {
     getDefaultLanguageAndTranslateApp();
+    uiUtil.applyArticleZoom();
     resizeIFrame();
     abstractFilesystemAccess.loadPreviousZimFile();
 });
@@ -239,7 +241,7 @@ function getDefaultLanguageAndTranslateApp () {
     // DEV: Be sure to add supported language codes here
     // TODO: Add a supported languages object elsewhere and use it here
     if (!params.overrideBrowserLanguage) {
-        if (/^en|es|fr$/.test(defaultBrowserLanguage.base)) {
+        if (/^(?:en|es|fr)$/.test(defaultBrowserLanguage.base)) {
             console.log('Supported default browser language is: ' + defaultBrowserLanguage.base + ' (' + defaultBrowserLanguage.locale + ')');
         } else {
             console.warn('Unsupported browser language! ' + defaultBrowserLanguage.base + ' (' + defaultBrowserLanguage.locale + ')');
@@ -731,6 +733,21 @@ document.getElementById('showPopoverPreviewsCheck').addEventListener('change', f
     params.showPopoverPreviews = e.target.checked;
     settingsStore.setItem('showPopoverPreviews', params.showPopoverPreviews, Infinity);
 });
+document.getElementById('wideArticleWidthCheck').addEventListener('change', function (e) {
+    params.wideArticleWidth = e.target.checked;
+    settingsStore.setItem('wideArticleWidth', params.wideArticleWidth, Infinity);
+    // Reload the current article so that the change is applied
+    if (selectedArchive && appstate.expectedArticleURLToBeDisplayed) {
+        goToArticle(appstate.expectedArticleURLToBeDisplayed);
+    }
+});
+document.getElementById('articleZoomSelect').addEventListener('change', function (e) {
+    params.articleZoom = parseInt(e.target.value, 10);
+    settingsStore.setItem('articleZoom', params.articleZoom, Infinity);
+    // The zoom applies to the iframe itself, so there is no need to reload the article, but we have to resize the iframe
+    uiUtil.applyArticleZoom();
+    resizeIFrame();
+});
 // Add event listeners to the About links in Configuration, so that they jump to the linked sections
 document.querySelectorAll('.aboutLinks').forEach(function (link) {
     link.addEventListener('click', function () {
@@ -797,6 +814,9 @@ async function verifyLoadedArchive (archive) {
     const metadataBox = document.createElement('div');
     metadataBox.id = 'modal-archive-metadata-container';
 
+    // DEV: The metadata below is read from the archive and can be spoofed, so it is deliberately set as text only. It is then escaped
+    // when verificationBody.outerHTML serialises it, which is what makes it safe to pass to systemAlert. Do not switch these four assignments
+    // to innerHTML for consistency with verifyWarning, which needs it only to decode entities such as &nbsp; [kiwix-js #1474]
     const verifyName = document.createElement('p');
     verifyName.id = 'confirm-archive-name';
     verifyName.classList.add('archive-metadata');
@@ -1728,13 +1748,12 @@ function handleArchiveListChange () {
     // First check if files are available from legacy File API picker (archiveFiles.files)
     if (archiveFiles.files && archiveFiles.files.length > 0) {
         // Files available from legacy File API - extract the selected archive
-        const filenameWithoutExtension = selectedValue.replace(/\.zim\w?\w?$/i, '');
         const selectedFiles = [];
         // Convert FileList to array for IE11 compatibility
         var filesArray = Array.from(archiveFiles.files);
         for (var i = 0; i < filesArray.length; i++) {
-            // Match files that start with the base name (handles split archives)
-            if (!filesArray[i].name.indexOf(filenameWithoutExtension)) {
+            // Match files that belong to the archive (handles split archives)
+            if (util.isPartOfArchive(selectedValue, filesArray[i].name)) {
                 selectedFiles.push(filesArray[i]);
             }
         }
@@ -1926,12 +1945,11 @@ function useLegacyFilePicker () {
 
         // If user clicked an archive before selecting files (pendingSelectedArchive), load it now
         if (pendingSelectedArchive) {
-            const filenameWithoutExtension = pendingSelectedArchive.replace(/\.zim\w?\w?$/i, '');
             const selectedFiles = [];
             // Convert FileList to array for IE11 compatibility
             var filesArray = Array.from(e.target.files);
             for (var i = 0; i < filesArray.length; i++) {
-                if (!filesArray[i].name.indexOf(filenameWithoutExtension)) {
+                if (util.isPartOfArchive(pendingSelectedArchive, filesArray[i].name)) {
                     selectedFiles.push(filesArray[i]);
                 }
             }
@@ -2067,6 +2085,9 @@ async function handleFileDrop (packet) {
     // Reset drag flag
     isDraggingFiles = false;
     var files = packet.dataTransfer.files;
+    // Remember how the file selectors are displayed, so that we can restore them if the drop cannot be read
+    var selectorIds = ['selectInstructions', 'fileSelectionButtonContainer', 'downloadInstruction', 'selectorsDisplay'];
+    var previousDisplay = selectorIds.map(function (id) { return document.getElementById(id).style.display; });
     document.getElementById('selectInstructions').style.display = 'none';
     document.getElementById('fileSelectionButtonContainer').style.display = 'none';
     document.getElementById('downloadInstruction').style.display = 'none';
@@ -2077,12 +2098,26 @@ async function handleFileDrop (packet) {
     // call the `setLocalArchiveFromFileList`
     let loadZim = true;
 
-    // No previous file will be loaded in case of FileSystemApi
-    if (params.isFileSystemApiSupported) loadZim = await abstractFilesystemAccess.handleFolderOrFileDropViaFileSystemAPI(packet);
-    else if (params.isWebkitDirApiSupported) {
-        const ret = await abstractFilesystemAccess.handleFolderOrFileDropViaWebkit(packet);
-        loadZim = ret.loadZim;
-        webKitFileList = ret.files;
+    try {
+        // No previous file will be loaded in case of FileSystemApi
+        if (params.isFileSystemApiSupported) loadZim = await abstractFilesystemAccess.handleFolderOrFileDropViaFileSystemAPI(packet);
+        else if (params.isWebkitDirApiSupported) {
+            const ret = await abstractFilesystemAccess.handleFolderOrFileDropViaWebkit(packet);
+            loadZim = ret.loadZim;
+            webKitFileList = ret.files;
+        }
+    } catch (err) {
+        // The dropped file or folder could not be read, e.g. because the folder was moved or the drive was disconnected while
+        // it was being read. We show the file selectors again so that the user can pick the archive, and tell them what went
+        // wrong. Any error text is escaped, because systemAlert renders its message as HTML
+        console.error('Error reading the dropped file or folder', err);
+        selectorIds.forEach(function (id, i) {
+            document.getElementById(id).style.display = previousDisplay[i];
+        });
+        uiUtil.systemAlert(uiUtil.isFileAccessError(err) ? uiUtil.fileAccessErrorMessage(err)
+            : (translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + '&nbsp;: ' + util.escapeHtml(err && err.message || err),
+        translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
+        return;
     }
     if (loadZim) setLocalArchiveFromFileList(files);
 }
@@ -2123,9 +2158,13 @@ function setLocalArchiveFromFileList (files) {
             return;
         }
     }
-    zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (message, label) {
-        // callbackError which is called in case of an error
-        uiUtil.systemAlert(message, label);
+    zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (err, fileName) {
+        // callbackError which is called in case of an error. The archive passes back the raw error, so we word it here
+        selectFired = false; // Reset on error
+        uiUtil.systemAlert(uiUtil.isFileAccessError(err) ? uiUtil.fileAccessErrorMessage(err)
+            : (translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(fileName) +
+            '&nbsp;: ' + util.escapeHtml(err && err.message || err),
+        translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
     });
 }
 
@@ -2303,13 +2342,26 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
 
     var message;
     if (stillSearching) {
-        message = 'Searching [' + reportingSearch.type + ']... found: ' + nbDirEntry;
+        message = (translateUI.t('search-status-searching') || 'Searching [$1]... found: $2')
+            .replace('$1', reportingSearch.type)
+            .replace('$2', nbDirEntry);
     } else if (nbDirEntry >= params.maxSearchResultsSize) {
-        message = 'First ' + params.maxSearchResultsSize + ' articles found (refine your search).';
+        message = (translateUI.t('search-status-first-multiple') || 'First $1 articles found (refine your search).')
+            .replace('$1', params.maxSearchResultsSize);
     } else {
-        message = 'Finished. ' + (nbDirEntry || 'No') + ' articles found' + (
-            reportingSearch.type === 'basic' ? ': try fewer words for full search.' : '.'
-        );
+        if (nbDirEntry === 0) {
+            message = translateUI.t('search-status-finished-zero') || 'Finished. No articles found';
+        } else if (nbDirEntry === 1) {
+            message = translateUI.t('search-status-finished-one') || 'Finished. 1 article found';
+        } else {
+            message = (translateUI.t('search-status-finished-multiple') || 'Finished. $1 articles found')
+                .replace('$1', nbDirEntry);
+        }
+        if (reportingSearch.type === 'basic') {
+            message += translateUI.t('search-status-basic-ending') || ': try fewer words for full search.';
+        } else {
+            message += '.';
+        }
     }
 
     articleListHeaderMessageDiv.textContent = message;
@@ -2595,6 +2647,8 @@ function articleLoadedSW (iframeArticleContent) {
     uiUtil.spinnerDisplay(false);
     // Set the requested appTheme - applyAppTheme will handle fallbacks silently
     uiUtil.applyAppTheme(params.appTheme);
+    uiUtil.applyArticleWidth(iframeArticleContent.contentDocument);
+    uiUtil.applyArticleFontSize(iframeArticleContent.contentDocument);
     // Display the iframe content
     iframeArticleContent.style.display = '';
     articleContainer.style.display = '';
@@ -2838,7 +2892,8 @@ function handleClickOnReplayLink (ev, anchor) {
                                         uiUtil.spinnerDisplay(false);
                                     });
                                 } else {
-                                    return uiUtil.systemAlert('We could not find a PDF document at ' + zimUrl, 'PDF not found');
+                                    return uiUtil.systemAlert((translateUI.t('dialog-pdf-notfound-message') || 'We could not find a PDF document at') + ' ' + util.escapeHtml(zimUrl),
+                                        translateUI.t('dialog-pdf-notfound-title') || 'PDF not found');
                                 }
                             });
                         };
@@ -2913,7 +2968,8 @@ function handleClickOnReplayLink (ev, anchor) {
             }
         }).catch(function (err) {
             console.error('Error getting dirEntry for ' + zimUrl, err);
-            uiUtil.systemAlert('There was an error looking up ' + zimUrl, 'Error reading direcotry entry!');
+            uiUtil.systemAlert((translateUI.t('dialog-direntry-error-message') || 'There was an error looking up') + ' ' + util.escapeHtml(zimUrl),
+                translateUI.t('dialog-direntry-error-title') || 'Error reading directory entry');
         });
     }
 }
@@ -3129,8 +3185,11 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
     // We are displaying a real article, so reset the redirect counter
     htmlRedirectHops = 0;
 
-    // Add CSP to prevent external scripts and content - note that any existing CSP can only be hardened, not loosened
-    htmlArticle = htmlArticle.replace(/(<head\b[^>]*>)\s*/, '$1\n    <meta http-equiv="Content-Security-Policy" content="default-src \'self\' data: file: blob: about: chrome-extension: moz-extension: https://browser-extension.kiwix.org https://kiwix.github.io \'unsafe-inline\' \'unsafe-eval\';"></meta>\n    ');
+    // Add CSP to prevent external scripts and content - note that any existing CSP can only be hardened, not loosened.
+    // Restricted mode runs no inline script, so, as in article.html, it allows inline code only for styles (ZIM scripts run only in SW mode)
+    var cspSources = '\'self\' data: file: blob: about: chrome-extension: moz-extension: https://browser-extension.kiwix.org https://kiwix.github.io';
+    var csp = 'default-src ' + cspSources + '; style-src ' + cspSources + ' \'unsafe-inline\'; script-src \'self\' file: chrome-extension: moz-extension: \'unsafe-eval\';';
+    htmlArticle = htmlArticle.replace(/(<head\b[^>]*>)\s*/, '$1\n    <meta http-equiv="Content-Security-Policy" content="' + csp + '"></meta>\n    ');
 
     // Transform as many Zimit-style URLs as possible to their ZIM equivalents
     if (selectedArchive.zimType === 'zimit') {
@@ -3266,6 +3325,8 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
 
         // Set the requested appTheme - applyAppTheme will handle fallbacks silently
         uiUtil.applyAppTheme(params.appTheme);
+        uiUtil.applyArticleWidth(iframeContentDocument);
+        uiUtil.applyArticleFontSize(iframeContentDocument);
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
 
@@ -3604,29 +3665,30 @@ function updateCacheStatus (title) {
 }
 
 /**
- * Changes the URL of the browser page, so that the user might go back to it
+ * Pushes the current article title or search term to the window's history state
+ * so that the user can navigate back and forward.
+ * The browser URL is updated with the page pathname (clearing any launch querystring)
+ * while deliberately omitting the title or search query from the URL to protect user privacy
+ * and prevent parameter corruption.
  *
- * @param {String} title
- * @param {String} titleSearch
+ * @param {String} title The title of the article to store (if storing an article)
+ * @param {String} titleSearch The title of the search (if storing a search)
  */
 function pushBrowserHistoryState (title, titleSearch) {
     var stateObj = {};
-    var urlParameters;
     var stateLabel;
     if (title && !(title === '')) {
         // Prevents creating a double history for the same page
         if (history.state && history.state.title === title) return;
         stateObj.title = title;
-        urlParameters = '?title=' + title;
         stateLabel = 'Wikipedia Article : ' + title;
     } else if (titleSearch && !(titleSearch === '')) {
         stateObj.titleSearch = titleSearch;
-        urlParameters = '?titleSearch=' + titleSearch;
         stateLabel = 'Wikipedia search : ' + titleSearch;
     } else {
         return;
     }
-    window.history.pushState(stateObj, stateLabel, urlParameters);
+    window.history.pushState(stateObj, stateLabel, window.location.pathname);
 }
 
 // Setup table of contents and display the list when the dropup button is clicked
@@ -3648,7 +3710,7 @@ function goToArticle (path, download, contentType) {
             // We did not reach an article, so any chain of HTML redirects ends here [kiwix-js #1405]
             htmlRedirectHops = 0;
             uiUtil.spinnerDisplay(false);
-            uiUtil.systemAlert((translateUI.t('dialog-article-notfound-message') || 'Article with the following URL was not found in the archive:') + ' ' + path,
+            uiUtil.systemAlert((translateUI.t('dialog-article-notfound-message') || 'Article with the following URL was not found in the archive:') + ' ' + util.escapeHtml(path),
                 translateUI.t('dialog-article-notfound-title') || 'Error: article not found');
         } else if (download || /\/(epub|pdf|zip|.*opendocument|.*officedocument|tiff|mp4|webm|mpeg|mp3|octet-stream)\b/i.test(mimetype)) {
             // We are downloading a file rather than displaying an article, so any chain of HTML redirects ends here
@@ -3665,8 +3727,11 @@ function goToArticle (path, download, contentType) {
         }
     }).catch(function (e) {
         htmlRedirectHops = 0;
-        uiUtil.systemAlert((translateUI.t('dialog-article-readerror-message') || 'Error reading article with url:' + ' ' + path + ' : ' + e),
-            translateUI.t('dialog-article-readerror-title') || 'Error reading article');
+        // Tell the user, e.g. if the archive's folder has been renamed since it was loaded. Any ZIM-derived path or error
+        // text is escaped before it is inserted, because systemAlert renders its message as HTML
+        uiUtil.systemAlert(uiUtil.isFileAccessError(e) ? uiUtil.fileAccessErrorMessage(e)
+            : (translateUI.t('dialog-article-readerror-message') || 'Error reading article with url:') + ' ' + util.escapeHtml(path) + ' : ' + util.escapeHtml(e && e.message || e),
+        translateUI.t('dialog-article-readerror-title') || 'Error reading article');
     });
 }
 

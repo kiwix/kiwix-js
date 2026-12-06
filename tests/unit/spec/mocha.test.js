@@ -106,11 +106,116 @@ describe('Utils', function () {
             expect(normalizedResult).to.equal(normalizedExpected);
         });
     });
+
+    it('Resolve nested relative ZIM URLs and ignore query strings and fragments', function () {
+        const url = '../../../I/im%C3%A1gen.png?size=large#preview';
+        const base = 'A/subdir1/subdir2/article.html';
+
+        expect(uiUtil.deriveZimUrlFromRelativeUrl(url, base)).to.equal('I/imágen.png');
+    });
+
+    it('Convert dataURI to Uint8Array (base64, percent-encoded, and edge cases)', function () {
+        // Base64 dataURI
+        const b64DataURI = 'data:text/plain;base64,SGVsbG8sIHdvcmxkIQ==';
+        const b64Arr = util.dataURItoUint8Array(b64DataURI);
+        const b64Str = String.fromCharCode.apply(null, b64Arr);
+        expect(b64Str).to.equal('Hello, world!');
+
+        // Line-wrapped base64 dataURIs (\n, and \r\n with indentation) should decode to the same bytes
+        const wrappedLF = 'data:text/plain;base64,SGVsbG8s\nIHdvcmxk\nIQ==';
+        const wrappedCRLF = 'data:text/plain;base64,SGVsbG8s\r\n    IHdvcmxk\r\n    IQ==';
+        expect(Array.from(util.dataURItoUint8Array(wrappedLF))).to.deep.equal(Array.from(b64Arr));
+        expect(Array.from(util.dataURItoUint8Array(wrappedCRLF))).to.deep.equal(Array.from(b64Arr));
+
+        // Non-base64 percent-encoded dataURI containing reserved characters (%2C, %20)
+        const percentDataURI = 'data:text/plain,hello%2C%20world';
+        const percentArr = util.dataURItoUint8Array(percentDataURI);
+        const percentStr = String.fromCharCode.apply(null, percentArr);
+        expect(percentStr).to.equal('hello, world');
+        expect(percentArr.length).to.equal(12);
+
+        // Percent escapes decoded directly to raw bytes without UTF-8 character conversion
+        const octetURI1 = 'data:application/octet-stream,%C3%A9';
+        const octetArr1 = util.dataURItoUint8Array(octetURI1);
+        expect(Array.from(octetArr1)).to.deep.equal([195, 169]);
+
+        const octetURI2 = 'data:application/octet-stream,%C3%A9%FF';
+        const octetArr2 = util.dataURItoUint8Array(octetURI2);
+        expect(Array.from(octetArr2)).to.deep.equal([195, 169, 255]);
+
+        // Invalid or empty inputs should return empty Uint8Array without throwing
+        expect(util.dataURItoUint8Array('')).to.be.instanceOf(Uint8Array);
+        expect(util.dataURItoUint8Array('').length).to.equal(0);
+        expect(util.dataURItoUint8Array('not-a-data-uri').length).to.equal(0);
+        expect(util.dataURItoUint8Array(null).length).to.equal(0);
+        expect(util.dataURItoUint8Array(undefined).length).to.equal(0);
+
+        // Malformed percent encoding should not throw
+        const malformedDataURI = 'data:text/plain,%E0%A4';
+        expect(() => util.dataURItoUint8Array(malformedDataURI)).to.not.throw();
+        expect(util.dataURItoUint8Array(malformedDataURI)).to.be.instanceOf(Uint8Array);
+    });
+
+    it('Escape HTML-significant characters and handle empty input', function () {
+        expect(util.escapeHtml('Tom & Jerry <b>"quoted"</b> l\'amore')).to.equal('Tom &amp; Jerry &lt;b&gt;&quot;quoted&quot;&lt;/b&gt; l&#39;amore');
+        // An existing entity must be escaped once only, so it is displayed literally rather than garbled
+        expect(util.escapeHtml('&lt;')).to.equal('&amp;lt;');
+        expect(util.escapeHtml('A/Paris.html')).to.equal('A/Paris.html');
+        expect(util.escapeHtml(404)).to.equal('404');
+        expect(util.escapeHtml(null)).to.equal('');
+        expect(util.escapeHtml(undefined)).to.equal('');
+    });
+
+    it('Distinguish file-access errors from other errors and explain them appropriately', function () {
+        const accessErrors = [
+            new DOMException('A requested file or directory could not be found', 'NotFoundError'),
+            new DOMException('The requested file could not be read', 'NotReadableError'),
+            new DOMException('The request is not allowed', 'NoModificationAllowedError'),
+            Object.assign(new Error('no such file or directory'), { code: 'ENOENT' }),
+            Object.assign(new Error('permission denied'), { code: 'EACCES' }),
+            Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+        ];
+        accessErrors.forEach(err => {
+            expect(uiUtil.isFileAccessError(err), err.name + ' ' + (err.code || '')).to.be.true;
+        });
+        [new Error('Unexpected end of data'), new RangeError('Offset is outside the bounds of the DataView'),
+            new DOMException('Aborted', 'AbortError'), 'some error', null, undefined].forEach(err => {
+            expect(uiUtil.isFileAccessError(err), String(err)).to.be.false;
+        });
+
+        // An OS denial of access points the user to permissions, while a missing file asks the user to pick it again
+        const denied = uiUtil.fileAccessErrorMessage(new DOMException('The requested file could not be read', 'NotReadableError'));
+        expect(denied).to.contain('refused access');
+        expect(denied).to.not.contain('could not find your archive');
+        const missing = uiUtil.fileAccessErrorMessage(new DOMException('A requested file or directory could not be found', 'NotFoundError'));
+        expect(missing).to.contain('could not find your archive');
+        expect(missing).to.not.contain('refused access');
+
+        // The system error text (which may contain a file path) is included, escaped
+        const withPath = uiUtil.fileAccessErrorMessage(Object.assign(new Error("ENOENT: no such file, open 'C:\\Archives & <ZIMs>\\wiki.zim'"), { code: 'ENOENT' }));
+        expect(withPath).to.contain('C:\\Archives &amp; &lt;ZIMs&gt;\\wiki.zim');
+        expect(withPath).to.not.contain('<ZIMs>');
+    });
 });
 
 describe('ZIM initialization', function () {
     it('Set archive as ready', function () {
         expect(localZimArchive.isReady()).to.be.true;
+    });
+
+    it('_readSplitSlice returns a Uint8Array on empty and non-empty slices', async function () {
+        const emptySlice = await localZimArchive.file._readSplitSlice(0, 0);
+        expect(emptySlice).to.be.instanceOf(Uint8Array);
+        expect(emptySlice.length).to.equal(0);
+        expect(typeof emptySlice.subarray).to.equal('function');
+
+        const nonRangeSlice = await localZimArchive.file._readSplitSlice(100000000000, 100000000000);
+        expect(nonRangeSlice).to.be.instanceOf(Uint8Array);
+        expect(nonRangeSlice.length).to.equal(0);
+
+        const regularSlice = await localZimArchive.file._readSplitSlice(0, 4);
+        expect(regularSlice).to.be.instanceOf(Uint8Array);
+        expect(regularSlice.length).to.equal(4);
     });
 });
 
@@ -167,6 +272,15 @@ describe('ZIM directory entry search and read', function () {
     it('FindDirEntriesWithPrefix "blues brothers"', async function () {
         const dirEntryList = await new Promise(resolve => {
             localZimArchive.findDirEntriesWithPrefix({ prefix: 'blues brothers', size: 5 }, resolve, true);
+        });
+
+        expect(dirEntryList).to.have.length(3);
+        expect(dirEntryList[0].getTitleOrUrl()).to.equal('Blues Brothers (film)');
+    });
+
+    it('FindDirEntriesWithPrefix ignores leading whitespace in " \\tblues brothers"', async function () {
+        const dirEntryList = await new Promise(resolve => {
+            localZimArchive.findDirEntriesWithPrefix({ prefix: ' \tblues brothers', size: 5 }, resolve, true);
         });
 
         expect(dirEntryList).to.have.length(3);
@@ -314,5 +428,31 @@ describe('Zim random and main articles', function () {
 
         expect(dirEntry).to.not.be.null;
         expect(dirEntry.getTitleOrUrl()).to.equal('Summary');
+    });
+
+    it('getMainPageDirEntry returns null when archive has no main page (0xffffffff)', async function () {
+        const originalMainPage = localZimArchive.file.mainPage;
+        localZimArchive.file.mainPage = 0xffffffff;
+        try {
+            const dirEntry = await new Promise(resolve => {
+                localZimArchive.getMainPageDirEntry(resolve);
+            });
+            expect(dirEntry).to.be.null;
+        } finally {
+            localZimArchive.file.mainPage = originalMainPage;
+        }
+    });
+
+    it('getMainPageDirEntry returns null when main page index equals entryCount', async function () {
+        const originalMainPage = localZimArchive.file.mainPage;
+        localZimArchive.file.mainPage = localZimArchive.file.entryCount;
+        try {
+            const dirEntry = await new Promise(resolve => {
+                localZimArchive.getMainPageDirEntry(resolve);
+            });
+            expect(dirEntry).to.be.null;
+        } finally {
+            localZimArchive.file.mainPage = originalMainPage;
+        }
     });
 });
