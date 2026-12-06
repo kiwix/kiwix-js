@@ -7,6 +7,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 ## Unreleased
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
+* FIX: In Wikimedia ZIMs, link preview popovers on desktop now wait 1.2s before appearing (preventing accidental triggers while reading), and overlapping or orphaned popover balloons are prevented
 
 ### Interim update Kiwix JS v4.4.2
 
