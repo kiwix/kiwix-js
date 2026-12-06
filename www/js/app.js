@@ -3739,6 +3739,10 @@ function getZimUrlFromLocation (location) {
 function recordVisitedArticle (path, title) {
     if (!params.recordArticleHistory || !path) return;
     var archive = selectedArchive;
+    // DEV: This lookup uses the JS reader even when libzim is serving the content, which works because the JS reader is
+    // always loaded. When the libzim option is on, it should use a libzim-only lookup instead, once javascript-libzim's
+    // worker supports a metadata-only getEntryInfo action (returning the path, title, mimetype and redirect target
+    // without the content), since its getEntryByPath only returns the mimetype together with the whole article
     archive.getDirEntryByPath(path).then(function (dirEntry) {
         if (dirEntry && dirEntry.isRedirect()) {
             return new Promise(function (resolve) {
