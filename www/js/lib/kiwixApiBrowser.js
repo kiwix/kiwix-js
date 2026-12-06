@@ -25,20 +25,51 @@ import kiwixApi from './kiwixApi.js';
 import libzimWorkerManager from './libzimWorkerManager.js';
 import articleText from './articleText.js';
 
+function isSplitArchive (archive) {
+    var firstFile = archive && archive.file && archive.file._files && archive.file._files[0];
+    return !!(firstFile && /\.zima.$/i.test(firstFile.name));
+}
+
+function readMetadataField (archive, property, key) {
+    if (archive[property]) return Promise.resolve(archive[property]);
+    if (typeof archive.getMetadata !== 'function') return Promise.resolve('');
+    return new Promise(function (resolve) {
+        try {
+            archive.getMetadata(key, function (value) {
+                resolve(value || '');
+            });
+        } catch (err) {
+            resolve('');
+        }
+    });
+}
+
+// Bridge to ZIMArchive metadata until javascript-libzim exposes metadata bindings directly
 function getArchiveInfo (archive) {
-    return {
-        name: archive.name || archive.file.name || '',
-        title: archive.title || '',
-        description: archive.description || '',
-        language: archive.language || '',
-        creator: archive.creator || '',
-        publisher: archive.publisher || '',
-        date: archive.date || '',
-        counter: archive.counter || '',
-        zimType: archive.zimType || '',
-        articleCount: archive.file.articleCount == null ? null : archive.file.articleCount,
-        entryCount: archive.file.entryCount == null ? null : archive.file.entryCount
-    };
+    return Promise.all([
+        readMetadataField(archive, 'name', 'Name'),
+        readMetadataField(archive, 'title', 'Title'),
+        readMetadataField(archive, 'description', 'Description'),
+        readMetadataField(archive, 'language', 'Language'),
+        readMetadataField(archive, 'creator', 'Creator'),
+        readMetadataField(archive, 'publisher', 'Publisher'),
+        readMetadataField(archive, 'date', 'Date'),
+        readMetadataField(archive, 'counter', 'Counter')
+    ]).then(function (values) {
+        return {
+            name: values[0] || archive.file.name || '',
+            title: values[1],
+            description: values[2],
+            language: values[3],
+            creator: values[4],
+            publisher: values[5],
+            date: values[6],
+            counter: values[7],
+            zimType: archive.zimType || '',
+            articleCount: archive.file.articleCount == null ? null : archive.file.articleCount,
+            entryCount: archive.file.entryCount == null ? null : archive.file.entryCount
+        };
+    });
 }
 
 function createKiwixApiBrowser (options) {
@@ -53,19 +84,9 @@ function createKiwixApiBrowser (options) {
     }
 
     function createCoreForArchive (archive) {
+        var split = isSplitArchive(archive);
         return kiwixApi.createKiwixApi({
             callWorker: function (message) {
-                if (getCurrentArchive() !== archive || !manager.isActive(archive)) {
-                    var changedError = new Error('The selected archive changed before the worker request');
-                    changedError.code = 'ARCHIVE_CHANGED';
-                    return Promise.reject(changedError);
-                }
-                var firstFile = archive.file._files && archive.file._files[0];
-                if (firstFile && /\.zima.$/i.test(firstFile.name)) {
-                    var error = new Error('Split ZIM archives are not supported by the libzim worker');
-                    error.code = 'UNSUPPORTED_ARCHIVE';
-                    return Promise.reject(error);
-                }
                 if (typeof getWorkerUrl !== 'function') {
                     var configError = new Error('Libzim worker configuration is unavailable');
                     configError.code = 'WORKER_UNAVAILABLE';
@@ -87,11 +108,12 @@ function createKiwixApiBrowser (options) {
                     .then(function () { return manager.call(archive, message); });
             },
             hasFullText: !!archive.file.fullTextIndex,
-            isCurrent: function () { return getCurrentArchive() === archive && manager.isActive(archive); },
             extractArticle: extractArticle,
             getArchiveInfo: function () { return getArchiveInfo(archive); },
             getLibzimState: function () { return manager.getState(archive); },
-            isZimit: /zimit/i.test(archive.zimType || '')
+            isZimit: /zimit/i.test(archive.zimType || ''),
+            isSupported: !split,
+            unsupportedReason: split ? 'split_zim' : null
         });
     }
 
@@ -103,13 +125,17 @@ function createKiwixApiBrowser (options) {
         return createCoreForArchive(archive).call(method, params);
     }
 
+    var emptyCore = kiwixApi.createKiwixApi({});
+
     return {
         call: call,
         search: function (params) { return call('search', params); },
         suggest: function (params) { return call('suggest', params); },
         getArticle: function (params) { return call('getArticle', params); },
         getInfo: function (params) { return call('getInfo', params); },
-        describe: function () { return kiwixApi.createKiwixApi({}).describe(); }
+        describe: function () { return emptyCore.describe(); },
+        errorCodes: emptyCore.errorCodes,
+        errorDescriptions: emptyCore.errorDescriptions
     };
 }
 
