@@ -326,6 +326,15 @@ function extractMetaRefreshTarget (document) {
     return null;
 }
 
+function decodeArchivePath (path) {
+    try {
+        return decodeURIComponent(path);
+    // eslint-disable-next-line no-unused-vars
+    } catch (_e) {
+        return path;
+    }
+}
+
 function extractHtmlArticle (html, articlePath) {
     if (typeof html !== 'string') throw new TypeError('HTML article extraction expects a string');
     if (typeof DOMParser !== 'function') throw new Error('DOMParser is unavailable');
@@ -338,8 +347,8 @@ function extractHtmlArticle (html, articlePath) {
         if (refreshTarget) {
             var isExternalOrHash = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(refreshTarget);
             if (!isExternalOrHash) {
-                var targetWithoutHash = refreshTarget.split('#')[0];
-                var resolvedTarget = resolveArchivePath(targetWithoutHash, articlePath);
+                var strippedTarget = refreshTarget.replace(/#.*$/, '').replace(/\?.*$/, '');
+                var resolvedTarget = strippedTarget ? decodeArchivePath(resolveArchivePath(strippedTarget, articlePath)) : '';
                 if (resolvedTarget) {
                     return { redirectPath: resolvedTarget };
                 }

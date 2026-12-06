@@ -1,6 +1,7 @@
 import { expect } from 'chai';
 import { describe, it } from 'mocha';
 import kiwixApiBrowser from '../../../www/js/lib/kiwixApiBrowser.js';
+import zimArchiveModule from '../../../www/js/lib/zimArchive.js';
 
 describe('kiwixApiBrowser', function () {
     function makeArchive (name, suggestions) {
@@ -137,6 +138,46 @@ describe('kiwixApiBrowser', function () {
         expect(info.data.description).to.equal('Loaded Description');
         expect(info.data.date).to.equal('2026-01-01');
         expect(info.data.supported).to.equal(true);
+    });
+
+    it('returns NO_ZIM_LOADED when the selected archive changes while getInfo() reads metadata', async function () {
+        const archiveA = makeArchive('first', []);
+        archiveA.title = '';
+        let resolveMetadata;
+        archiveA.getMetadata = function (key, cb) {
+            if (key === 'Title') resolveMetadata = cb;
+            else cb('');
+        };
+        let selectedArchive = archiveA;
+        const manager = {
+            activeArchive: null,
+            setArchive: function (active) { this.activeArchive = active; },
+            initialize: function () { return Promise.resolve(); },
+            getState: function (active) { return this.activeArchive === active ? 'not-initialized' : 'inactive'; },
+            call: function () { return Promise.resolve({}); }
+        };
+        const api = makeAdapter(function () { return selectedArchive; }, manager);
+        const pendingInfo = api.getInfo();
+        await Promise.resolve();
+
+        selectedArchive = makeArchive('second', []);
+        manager.setArchive(selectedArchive);
+        resolveMetadata('Stale Title');
+
+        const result = await pendingInfo;
+        expect(result.ok).to.equal(false);
+        expect(result.error.code).to.equal('NO_ZIM_LOADED');
+    });
+
+    it('settles getMetadata() callback when readUtf8File() rejects', async function () {
+        const archive = Object.create(zimArchiveModule.ZIMArchive.prototype);
+        archive.getDirEntryByPath = function () { return Promise.resolve({ url: 'M/Title' }); };
+        archive.readUtf8File = function () { return Promise.reject(new Error('read failed')); };
+
+        const value = await new Promise(function (resolve) {
+            archive.getMetadata('Title', function (data) { resolve(data); });
+        });
+        expect(value).to.equal(undefined);
     });
 
     it('reports split archives as unsupported in getInfo while preserving metadata and rejecting worker calls', async function () {

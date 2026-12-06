@@ -683,7 +683,7 @@ ZIMArchive.prototype.getMetadata = function (key, callback) {
             console.warn('Title M/' + key + ' not found in the archive');
             callback();
         } else {
-            that.readUtf8File(dirEntry, function (dirEntryRead, data) {
+            return that.readUtf8File(dirEntry, function (dirEntryRead, data) {
                 callback(data);
             });
         }

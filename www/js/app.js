@@ -2174,6 +2174,7 @@ function setLocalArchiveFromFileList (files) {
  * @param {ZIMArchive} archive The ZIM archive
  */
 async function archiveReadyCallback (archive) {
+    if (!libzimWorkerManager.isActive(archive)) return;
     selectedArchive = archive;
     // A css cache significantly speeds up the loading of CSS files (used by default in jQuery mode)
     selectedArchive.cssCache = new Map();

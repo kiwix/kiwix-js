@@ -110,7 +110,16 @@ function createKiwixApiBrowser (options) {
             },
             hasFullText: !!archive.file.fullTextIndex,
             extractArticle: extractArticle,
-            getArchiveInfo: function () { return getArchiveInfo(archive); },
+            getArchiveInfo: function () {
+                return getArchiveInfo(archive).then(function (info) {
+                    if (getCurrentArchive() !== archive) {
+                        var changedError = new Error('The loaded archive changed while reading archive information');
+                        changedError.code = 'ARCHIVE_CHANGED';
+                        throw changedError;
+                    }
+                    return info;
+                });
+            },
             getLibzimState: function () { return manager.getState(archive); },
             isZimit: /zimit/i.test(archive.zimType || ''),
             isSupported: !split,
