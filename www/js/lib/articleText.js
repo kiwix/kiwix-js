@@ -100,29 +100,30 @@ function updateBuffers (buffers, method, value) {
 }
 
 function cleanExtractedText (parts) {
-    var chunks = parts.map(function (part) {
-        if (typeof part !== 'string') return part;
-        return part
+    var merged = [];
+    parts.forEach(function (part) {
+        if (typeof part === 'string') {
+            if (merged.length && typeof merged[merged.length - 1] === 'string') {
+                merged[merged.length - 1] += part;
+            } else {
+                merged.push(part);
+            }
+        } else {
+            merged.push(part);
+        }
+    });
+    var chunks = merged.map(function (chunk) {
+        if (typeof chunk !== 'string') return chunk;
+        return chunk
             .replace(/ {2,}/g, ' ')
-            .replace(/[ \t]+\n/g, '\n')
-            .replace(/\n[ \t]+/g, '\n')
+            .replace(/[ \t]*\n[ \t]*/g, '\n')
             .replace(/\n{3,}/g, '\n\n');
     });
-    var firstTextChunk = chunks.findIndex(function (chunk) { return typeof chunk === 'string'; });
-    var firstPreChunk = chunks.findIndex(function (chunk) { return typeof chunk !== 'string'; });
-    var lastTextChunk = -1;
-    var lastPreChunk = -1;
-    for (var i = chunks.length - 1; i >= 0; i--) {
-        if (typeof chunks[i] !== 'string' && lastPreChunk === -1) lastPreChunk = i;
-        if (typeof chunks[i] === 'string' && lastTextChunk === -1) {
-            lastTextChunk = i;
-        }
+    if (chunks.length && typeof chunks[0] === 'string') {
+        chunks[0] = chunks[0].replace(/^\s+/, '');
     }
-    if (firstTextChunk !== -1 && (firstPreChunk === -1 || firstTextChunk < firstPreChunk)) {
-        chunks[firstTextChunk] = chunks[firstTextChunk].replace(/^\s+/, '');
-    }
-    if (lastTextChunk !== -1 && (lastPreChunk === -1 || lastTextChunk > lastPreChunk)) {
-        chunks[lastTextChunk] = chunks[lastTextChunk].replace(/\s+$/, '');
+    if (chunks.length && typeof chunks[chunks.length - 1] === 'string') {
+        chunks[chunks.length - 1] = chunks[chunks.length - 1].replace(/\s+$/, '');
     }
     return chunks.map(function (chunk) {
         return typeof chunk === 'string' ? chunk : chunk.text;
@@ -136,6 +137,38 @@ function headingLevel (element) {
 function slugify (text) {
     var slug = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     return slug || 'section';
+}
+
+function hasClass (element, className) {
+    var classes = element && typeof element.getAttribute === 'function' ? (element.getAttribute('class') || '') : '';
+    return (' ' + classes + ' ').indexOf(' ' + className + ' ') !== -1;
+}
+
+function findImageCaption (image) {
+    var current = image.parentElement;
+    while (current) {
+        if (current.tagName === 'FIGURE') {
+            var figcaption = typeof current.querySelector === 'function' ? current.querySelector('figcaption') : null;
+            return figcaption ? (figcaption.textContent || '') : '';
+        }
+        if (hasClass(current, 'thumbinner') || hasClass(current, 'thumb')) {
+            var thumbCaption = typeof current.querySelector === 'function' ? current.querySelector('.thumbcaption') : null;
+            return thumbCaption ? (thumbCaption.textContent || '') : '';
+        }
+        if (current.tagName === 'TD' || current.tagName === 'TH' || hasClass(current, 'infobox-image')) {
+            var infoboxCaption = typeof current.querySelector === 'function' ? current.querySelector('.infobox-caption, .thumbcaption') : null;
+            if (infoboxCaption) return infoboxCaption.textContent || '';
+            var table = current.parentElement;
+            while (table && table.tagName !== 'TABLE') table = table.parentElement;
+            if (table && hasClass(table, 'infobox')) {
+                var cellText = (current.textContent || '').replace(/[\t\r\n\f ]+/g, ' ').trim();
+                if (cellText) return cellText;
+            }
+            return '';
+        }
+        current = current.parentElement;
+    }
+    return '';
 }
 
 function extractContentInOrder (container, articlePath) {
@@ -165,18 +198,16 @@ function extractContentInOrder (container, articlePath) {
     }
 
     function imageMetadata (image) {
-        var figure = image.parentElement;
-        while (figure && figure.tagName !== 'FIGURE') figure = figure.parentElement;
-        var caption = figure && figure.querySelector('figcaption');
+        var rawCaption = findImageCaption(image);
         var rawPath = image.getAttribute('src') || '';
         var isExternal = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(rawPath) && !/^data:/i.test(rawPath);
         var isEmbedded = /^data:/i.test(rawPath);
-        var path = isEmbedded ? '' : isExternal ? rawPath : resolveArchiveImagePath(rawPath, articlePath);
+        var path = isEmbedded ? '' : isExternal ? rawPath : resolveArchivePath(rawPath, articlePath);
         var source = isExternal ? 'external' : isEmbedded ? 'embedded' : 'archive';
         var metadata = {
             path: path,
             alt: image.getAttribute('alt') || '',
-            caption: caption ? (caption.textContent || '').replace(/[\t\r\n\f ]+/g, ' ').trim() : '',
+            caption: rawCaption.replace(/[\t\r\n\f ]+/g, ' ').trim(),
             source: source,
             isExternal: isExternal,
             isEmbedded: isEmbedded
@@ -270,17 +301,29 @@ function extractContentInOrder (container, articlePath) {
     };
 }
 
-function resolveArchiveImagePath (imagePath, articlePath) {
-    if (!articlePath || !imagePath || imagePath.charAt(0) === '#') return imagePath;
+function resolveArchivePath (targetPath, articlePath) {
+    if (!articlePath || !targetPath || targetPath.charAt(0) === '#') return targetPath;
     var base = articlePath.split('/');
     base.pop();
-    var segments = imagePath.charAt(0) === '/' ? [] : base;
-    imagePath.replace(/\\/g, '/').split('/').forEach(function (segment) {
+    var segments = targetPath.charAt(0) === '/' ? [] : base;
+    targetPath.replace(/\\/g, '/').split('/').forEach(function (segment) {
         if (!segment || segment === '.') return;
         if (segment === '..') segments.pop();
         else segments.push(segment);
     });
     return segments.join('/');
+}
+
+function extractMetaRefreshTarget (document) {
+    var metaElements = document.getElementsByTagName('meta');
+    for (var metaIndex = 0; metaIndex < metaElements.length; metaIndex++) {
+        var metaElement = metaElements[metaIndex];
+        if (!/^refresh$/i.test(metaElement.getAttribute('http-equiv') || '')) continue;
+        var content = metaElement.getAttribute('content') || '';
+        var match = /(?:^|;)\s*url\s*=\s*(?:'([^']+)'|"([^"]+)"|([^;'"\s]+))/i.exec(content);
+        if (match) return (match[1] || match[2] || match[3] || '').trim();
+    }
+    return null;
 }
 
 function extractHtmlArticle (html, articlePath) {
@@ -291,21 +334,23 @@ function extractHtmlArticle (html, articlePath) {
     var container = chooseArticleContainer(document);
     var extracted = extractContentInOrder(container, articlePath);
     if (!extracted.text.trim()) {
-        var metaElements = document.getElementsByTagName('meta');
-        var hasMetaRefreshTarget = false;
-        for (var metaIndex = 0; metaIndex < metaElements.length; metaIndex++) {
-            var metaElement = metaElements[metaIndex];
-            if (/^refresh$/i.test(metaElement.getAttribute('http-equiv') || '') &&
-                /(?:^|;)\s*url\s*=\s*(['"]?)[^;'"\s]+\1/i.test(metaElement.getAttribute('content') || '')) {
-                hasMetaRefreshTarget = true;
-                break;
+        var refreshTarget = extractMetaRefreshTarget(document);
+        if (refreshTarget) {
+            var isExternalOrHash = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(refreshTarget);
+            if (!isExternalOrHash) {
+                var targetWithoutHash = refreshTarget.split('#')[0];
+                var resolvedTarget = resolveArchivePath(targetWithoutHash, articlePath);
+                if (resolvedTarget) {
+                    return { redirectPath: resolvedTarget };
+                }
             }
+            var renderError = new Error('The article redirects through a meta refresh and requires browser rendering');
+            renderError.code = 'CONTENT_REQUIRES_RENDERING';
+            throw renderError;
         }
-        var error = new Error(hasMetaRefreshTarget
-            ? 'The article redirects through a meta refresh and requires browser rendering'
-            : 'The article contains no extractable text');
-        error.code = hasMetaRefreshTarget ? 'CONTENT_REQUIRES_RENDERING' : 'NO_EXTRACTABLE_TEXT';
-        throw error;
+        var emptyError = new Error('The article contains no extractable text');
+        emptyError.code = 'NO_EXTRACTABLE_TEXT';
+        throw emptyError;
     }
     return {
         text: extracted.text,
