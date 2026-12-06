@@ -81,7 +81,6 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
             that.addMetadataToZIMFile('Name'),
             that.addMetadataToZIMFile('Language')
         ]).then(function () {
-            if (!libzimWorkerManager.isActive(that)) return;
             console.debug('ZIMArchive ready, metadata will be added in the background');
             // Add non-time-critical metadata to archive in background so as not to delay opening of the archive
             // DEV: Note that it does not make sense to extract illustration (icon) metadata here. Instead, if you implement use of the illustration
@@ -101,7 +100,6 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
             // Note that the test below catches both zimit and zimit2 types
             if (/zimit/.test(that.zimType)) {
                 return that.setZimitMetadata().then(function () {
-                    if (!libzimWorkerManager.isActive(that)) return;
                     callbackReady(that);
                 });
             } else {
@@ -140,20 +138,19 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                     countName: 'fullTextIndexSize'
                 }
             ]).then(function () {
-                if (!libzimWorkerManager.isActive(that)) return;
-                that.libzimReady = null;
+                that._libzimInitOwner = false;
                 // There is currently an exception thrown in the libzim wasm if we attempt to load a split ZIM archive, so we work around
                 // In case of a split ZIM, It will not be loaded properly by libzim if libzim is enabled
                 var isSplitZim = /\.zima.$/i.test(that.file._files[0].name);
                 if (that.file.fullTextIndex && (params.debugLibzimASM || !isSplitZim && typeof Atomics !== 'undefined' &&
                     // Note that Android and NWJS currently throw due to problems with Web Worker context
                     !/Android/.test(params.appType) && !(window.nw && that.file._files[0].readMode === 'electron')) || params.useLibzim) {
+                    that._libzimInitOwner = true;
                     var workerConfig = libzimWorkerManager.getWorkerConfig(params.libzimMode);
                     var libzimReaderType = workerConfig.type;
                     console.log('[DEBUG] Instantiating libzim ' + libzimReaderType + ' Web Worker...');
                     libzimWorkerManager.initialize(that, that.file._files, workerConfig.url).then(function () {
                         if (!libzimWorkerManager.isActive(that)) return;
-                        that.libzimReady = 'ready';
                         // If user is using libzim for reading the file, we have delayed the callback till now
                         if (params.useLibzim) whenZimReady();
                         // The API panel reads this value when it is shown
@@ -162,7 +159,6 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                         if (!libzimWorkerManager.isActive(that)) return;
                         params.searchProvider += ': ERROR';
                         console.error('The libzim worker could not be instantiated!', err);
-                        that.libzimReady = 'error';
                     });
                 } else {
                     // var message = 'Full text searching is not available because ';
@@ -253,6 +249,16 @@ ZIMArchive.prototype.isReady = function () {
     return this.file !== null;
 };
 
+Object.defineProperty(ZIMArchive.prototype, 'libzimReady', {
+    get: function () {
+        if (!this._libzimInitOwner) return null;
+        var state = libzimWorkerManager.getState(this);
+        return state === 'ready' || state === 'error' ? state : null;
+    },
+    enumerable: true,
+    configurable: true
+});
+
 /**
  * Detects whether the supplied archive is a Zimit-style archive or an OpenZIM archive and
  * sets a zimType property accordingly; also returns the detected type. Extends ZIMArchive.
@@ -323,33 +329,25 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
     // NB duplicates are removed before processing search array
     var startArray = [];
     var dirEntries = [];
-    var fullTextSearchPending = this.file.fullTextIndex && libzimWorkerManager.hasWorker(this);
-    var fullTextSearchSucceeded = false;
-    var titleSearchComplete = false;
+    var useLibzim = this._libzimInitOwner && libzimWorkerManager.hasWorker(this);
     search.scanCount = 0;
-
-    function completeSearchIfReady () {
-        if (!titleSearchComplete || fullTextSearchPending || search.status === 'cancelled') return;
-        if (fullTextSearchSucceeded) search.type = 'fulltext';
-        search.status = 'complete';
-        callback(dirEntries, search);
-    }
-
     // Launch a full-text search if possible
-    if (fullTextSearchPending) {
+    if (useLibzim) {
         that.findDirEntriesFromFullTextSearch(search, dirEntries).then(function (fullTextDirEntries) {
             // If user initiated a new search, cancel this one
             // In particular, do not set the search status back to 'complete'
             // as that would cause outdated results to unexpectedly pop up
             if (search.status === 'cancelled') return callback([], search);
-            fullTextSearchSucceeded = true;
             dirEntries = fullTextDirEntries;
-            fullTextSearchPending = false;
-            completeSearchIfReady();
+            search.status = 'complete';
+            callback(dirEntries, search);
         }).catch(function (error) {
-            fullTextSearchPending = false;
+            useLibzim = false;
             console.warn('Libzim full-text search failed; continuing with title search.', error);
-            completeSearchIfReady();
+            if (search.status !== 'cancelled' && search.type === 'fulltext') {
+                search.status = 'complete';
+                callback(dirEntries, search);
+            }
         });
     }
     // No title starts with whitespace, so drop any that was typed or pasted in front of the search text. Trailing
@@ -384,13 +382,10 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
         // If user has initiated a new search, cancel this one
         if (search.status === 'cancelled') return callback([], search);
         if (prefixVariants.length === 0 || dirEntries.length >= search.size) {
-            titleSearchComplete = true;
-            if (fullTextSearchPending) {
-                search.status = 'interim';
-                if (!noInterim) callback(dirEntries, search);
-                return;
-            }
-            return completeSearchIfReady();
+            // We have found all the title-search entries we are going to get, so indicate search type if we're still searching
+            if (useLibzim && search.status !== 'complete') search.type = 'fulltext';
+            else search.status = 'complete';
+            return callback(dirEntries, search);
         }
         // Dynamically populate list of articles
         search.status = 'interim';

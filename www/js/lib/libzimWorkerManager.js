@@ -1,7 +1,6 @@
 'use strict';
 
 var REQUEST_TIMEOUT_MS = 30000;
-var INIT_TIMEOUT_MS = 120000;
 var activeArchive = null;
 var worker = null;
 var initPromise = null;
@@ -106,14 +105,25 @@ var libzimWorkerManager = {
         }
         worker = currentWorker;
         currentWorker.onerror = function (event) {
+            if (worker !== currentWorker) return;
             var error = makeWorkerError('WORKER_ERROR', event.message || 'Libzim worker failed', event.error);
-            clearWorker(error, currentWorker, 'error');
+            if (workerState === 'initializing') {
+                clearWorker(error, currentWorker, 'error');
+            } else {
+                rejectPendingRequests(error);
+            }
         };
         currentWorker.onmessageerror = function (event) {
-            clearWorker(makeWorkerError('WORKER_ERROR', 'Could not read libzim worker message', event), currentWorker, 'error');
+            if (worker !== currentWorker) return;
+            var error = makeWorkerError('WORKER_ERROR', 'Could not read libzim worker message', event);
+            if (workerState === 'initializing') {
+                clearWorker(error, currentWorker, 'error');
+            } else {
+                rejectPendingRequests(error);
+            }
         };
 
-        var currentInitPromise = sendMessage(currentWorker, { action: 'init', files: files }, INIT_TIMEOUT_MS)
+        var currentInitPromise = sendMessage(currentWorker, { action: 'init', files: files })
             .then(function (response) {
                 if (activeArchive !== archive || worker !== currentWorker) {
                     throw makeWorkerError('ARCHIVE_CHANGED', 'The active archive changed during libzim initialization');

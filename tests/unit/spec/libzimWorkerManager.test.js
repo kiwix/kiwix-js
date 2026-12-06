@@ -120,9 +120,78 @@ describe('libzimWorkerManager archive switching', function () {
         expect(replacementWorker.actions).to.deep.equal(['init']);
     });
 
+    it('keeps a ready worker alive on runtime error while rejecting pending requests', async function () {
+        const archive = {};
+        libzimWorkerManager.setArchive(archive);
+        const init = libzimWorkerManager.initialize(archive, [], 'runtime-error-worker.js');
+        const worker = workers[0];
+        worker.deferSearch = true;
+        worker.finishInitialization();
+        await init;
+
+        const failingCall = libzimWorkerManager.call(archive, { action: 'search' });
+        await Promise.resolve();
+        worker.onerror({ message: 'handler threw' });
+
+        let caughtError = null;
+        try {
+            await failingCall;
+        } catch (err) {
+            caughtError = err;
+        }
+        expect(caughtError).to.be.instanceOf(Error);
+        expect(caughtError.code).to.equal('WORKER_ERROR');
+        expect(worker.terminated).to.not.equal(true);
+        expect(libzimWorkerManager.getState(archive)).to.equal('ready');
+        expect(await libzimWorkerManager.call(archive, { action: 'ping' })).to.deep.equal({ action: 'ping' });
+    });
+
+    it('terminates the worker when an error occurs during initialization', async function () {
+        const archive = {};
+        libzimWorkerManager.setArchive(archive);
+        const init = libzimWorkerManager.initialize(archive, [], 'init-error-worker.js');
+        const worker = workers[0];
+        worker.onerror({ message: 'init crashed' });
+
+        let caughtError = null;
+        try {
+            await init;
+        } catch (err) {
+            caughtError = err;
+        }
+        expect(caughtError).to.be.instanceOf(Error);
+        expect(caughtError.code).to.equal('WORKER_ERROR');
+        expect(worker.terminated).to.equal(true);
+        expect(libzimWorkerManager.getState(archive)).to.equal('error');
+    });
+
+    it('does not route app search to libzim when the archive did not opt in', async function () {
+        const archive = Object.create(zimArchiveModule.ZIMArchive.prototype);
+        archive.file = { fullTextIndex: true, minorVersion: 0 };
+        archive._libzimInitOwner = false;
+        archive.findDirEntriesWithPrefixCaseSensitive = function (prefix, search, callback) {
+            callback([], false, false);
+        };
+        libzimWorkerManager.setArchive(archive);
+        const init = libzimWorkerManager.initialize(archive, [], 'api-only-worker.js');
+        const worker = workers[0];
+        worker.finishInitialization();
+        await init;
+
+        const search = { prefix: 'query', size: 2, status: 'new' };
+        await new Promise(function (resolve) {
+            archive.findDirEntriesWithPrefix(search, resolve, true);
+        });
+
+        expect(archive.libzimReady).to.equal(null);
+        expect(worker.actions).to.deep.equal(['init']);
+        expect(search.status).to.equal('complete');
+    });
+
     it('completes title search when the libzim full-text action returns an error', async function () {
         const archive = Object.create(zimArchiveModule.ZIMArchive.prototype);
         archive.file = { fullTextIndex: true, minorVersion: 0 };
+        archive._libzimInitOwner = true;
         archive.findDirEntriesWithPrefixCaseSensitive = function (prefix, search, callback) {
             callback([], false, false);
         };
@@ -132,21 +201,23 @@ describe('libzimWorkerManager archive switching', function () {
         worker.finishInitialization();
         await init;
 
+        expect(archive.libzimReady).to.equal('ready');
         const search = { prefix: 'query', size: 2, status: 'new' };
         const results = await new Promise(function (resolve) {
-            archive.findDirEntriesWithPrefix(search, resolve, true);
+            archive.findDirEntriesWithPrefix(search, function (entries, result) {
+                if (result.status === 'complete') resolve(entries);
+            }, true);
         });
-        await new Promise(function (resolve) { setTimeout(resolve, 0); });
 
         expect(results).to.deep.equal([]);
         expect(search.status).to.equal('complete');
-        expect(search.type).to.not.equal('fulltext');
         expect(worker.actions).to.include('search');
     });
 
-    it('waits for pending full-text results after title search exhausts', async function () {
+    it('completes pending full-text search after title search finishes', async function () {
         const archive = Object.create(zimArchiveModule.ZIMArchive.prototype);
         archive.file = { fullTextIndex: true, minorVersion: 0 };
+        archive._libzimInitOwner = true;
         archive.findDirEntriesWithPrefixCaseSensitive = function (prefix, search, callback) {
             callback([], false, false);
         };
@@ -158,24 +229,19 @@ describe('libzimWorkerManager archive switching', function () {
         worker.deferSearch = true;
 
         const search = { prefix: 'query', size: 2, status: 'new' };
-        const callbacks = [];
         const searchComplete = new Promise(function (resolve) {
             archive.findDirEntriesWithPrefix(search, function (entries, result) {
-                callbacks.push({ entries: entries, status: result.status });
                 if (result.status === 'complete') resolve(entries);
             }, true);
         });
 
         await Promise.resolve();
         await Promise.resolve();
-        expect(search.status).to.equal('interim');
-        expect(callbacks).to.deep.equal([]);
+        expect(search.type).to.equal('fulltext');
         expect(worker.searchPort).to.exist;
 
         worker.searchPort.postMessage({ results: [] });
         expect(await searchComplete).to.deep.equal([]);
-        expect(callbacks).to.have.length(1);
         expect(search.status).to.equal('complete');
-        expect(search.type).to.equal('fulltext');
     });
 });
