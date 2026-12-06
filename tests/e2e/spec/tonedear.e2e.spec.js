@@ -188,6 +188,8 @@ function runTests (driver, modes, keepDriver) {
                     );
                 }
 
+                // Temporary diagnostic: history.length just before Back, so that we can tell whether Back navigated the top-level window
+                let historyLengthBeforeBack = null;
                 const waitWithNavigationDiagnostics = async function (condition, message) {
                     try {
                         return await driver.wait(condition, 5000, message);
@@ -200,8 +202,18 @@ function runTests (driver, modes, keepDriver) {
                         const currentUrl = await driver.getCurrentUrl().catch(function (urlError) {
                             return 'Unavailable: ' + urlError.message;
                         });
+                        // If the marker set before Back is gone, the app window itself was reloaded or replaced
+                        const windowState = await driver.executeScript(
+                            'var iframeUrl; try { iframeUrl = document.getElementById("articleContent").contentWindow.location.href; }' +
+                            ' catch (e) { iframeUrl = "Unavailable: " + e.message; }' +
+                            'return { markerStillPresent: window.landingPageBackMarker === true, historyLength: history.length, iframeUrl: iframeUrl };'
+                        ).catch(function (stateError) {
+                            return 'Unavailable: ' + stateError.message;
+                        });
                         error.message += '\nServiceWorker navigation diagnostics: ' + JSON.stringify(diagnostics) +
-                            '\nCurrent URL: ' + currentUrl;
+                            '\nCurrent URL: ' + currentUrl +
+                            '\nhistory.length before Back: ' + historyLengthBeforeBack +
+                            '\nApp window state after Back: ' + JSON.stringify(windowState);
                         throw error;
                     }
                 };
@@ -217,6 +229,7 @@ function runTests (driver, modes, keepDriver) {
                 assert.strictEqual(await driver.executeScript('return params.isLandingPage;'), false);
                 // Use the app's own Back and Forward buttons (history.back() in the top-level window): in ServiceWorker mode only the iframe
                 // navigates, and WebDriver's navigate().back() waits for a top-level page load, which hangs in Firefox
+                historyLengthBeforeBack = await driver.executeScript('window.landingPageBackMarker = true; return history.length;');
                 await driver.findElement(By.id('btnBack')).click();
                 await waitWithNavigationDiagnostics(async function () {
                     return await driver.executeScript('return window.landingPageFlagSet;');
