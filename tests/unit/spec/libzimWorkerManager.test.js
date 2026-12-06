@@ -56,6 +56,59 @@ describe('libzimWorkerManager archive switching', function () {
         expect(libzimWorkerManager.isLatestLoad(archiveA)).to.equal(false);
     });
 
+    it('restores direct callLibzimWorker reads on the selected archive after a failed switch', async function () {
+        const archiveA = Object.create(zimArchiveModule.ZIMArchive.prototype);
+        archiveA.file = { _files: [{ name: 'a.zim' }] };
+        archiveA._libzimInitOwner = true;
+        const archiveB = Object.create(zimArchiveModule.ZIMArchive.prototype);
+        archiveB.file = { _files: [{ name: 'b.zim' }] };
+
+        libzimWorkerManager.setArchive(archiveA);
+        const initA = libzimWorkerManager.initialize(archiveA, archiveA.file._files, 'worker-a.js');
+        workers[0].finishInitialization();
+        await initA;
+
+        // Switching to B terminates A's worker, then B fails during initialization
+        libzimWorkerManager.setArchive(archiveB);
+        const initB = libzimWorkerManager.initialize(archiveB, archiveB.file._files, 'worker-b.js');
+        workers[1].onerror({ message: 'B init failed' });
+        await initB.catch(function () {});
+
+        // Recovery restores A and re-initializes its worker so direct reader calls succeed
+        libzimWorkerManager.setArchive(archiveA);
+        const reinitA = libzimWorkerManager.initialize(archiveA, archiveA.file._files, 'worker-a.js');
+        const directRead = archiveA.callLibzimWorker({ action: 'getEntryByPath', path: 'A/Home', follow: true });
+        workers[2].finishInitialization();
+        await reinitA;
+
+        expect(await directRead).to.deep.equal({ action: 'getEntryByPath' });
+    });
+
+    it('suppresses late file-read errors from an older ZIMArchive load after a newer load starts', async function () {
+        let rejectOldRead;
+        const oldStorage = {
+            get: function () {
+                return new Promise(function (resolve, reject) { rejectOldRead = reject; });
+            }
+        };
+        const newStorage = {
+            get: function () { return new Promise(function () {}); }
+        };
+        const errors = [];
+        const oldArchive = new zimArchiveModule.ZIMArchive(oldStorage, 'old.zim', function () {}, function (msg) { errors.push(msg); });
+        const newArchive = new zimArchiveModule.ZIMArchive(newStorage, 'new.zim', function () {}, function (msg) { errors.push(msg); });
+
+        expect(libzimWorkerManager.isLatestLoad(oldArchive)).to.equal(false);
+        expect(libzimWorkerManager.isLatestLoad(newArchive)).to.equal(true);
+
+        rejectOldRead(new Error('old file vanished'));
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(errors).to.deep.equal([]);
+        expect(libzimWorkerManager.isLatestLoad(newArchive)).to.equal(true);
+    });
+
     it('ignores errors from an old worker after a replacement is active', async function () {
         const oldArchive = {};
         const currentArchive = {};

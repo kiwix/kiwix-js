@@ -1831,9 +1831,7 @@ function setLocalArchiveFromDeviceStorage (archiveDirectory) {
         zimArchiveLoader.loadArchiveFromDeviceStorage(selectedStorage, archiveDirectory, archiveReadyCallback, function (message, label) {
             // callbackError which is called in case of an error
             selectFired = false; // Reset on error
-            if (selectedArchive && !libzimWorkerManager.isActive(selectedArchive)) {
-                libzimWorkerManager.setArchive(selectedArchive);
-            }
+            restoreSelectedArchiveWorker();
             uiUtil.systemAlert(message, label);
         });
     }
@@ -2164,14 +2162,23 @@ function setLocalArchiveFromFileList (files) {
     zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (err, fileName) {
         // callbackError which is called in case of an error. The archive passes back the raw error, so we word it here
         selectFired = false; // Reset on error
-        if (selectedArchive && !libzimWorkerManager.isActive(selectedArchive)) {
-            libzimWorkerManager.setArchive(selectedArchive);
-        }
+        restoreSelectedArchiveWorker();
         uiUtil.systemAlert(uiUtil.isFileAccessError(err) ? uiUtil.fileAccessErrorMessage(err)
             : (translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(fileName) +
             '&nbsp;: ' + util.escapeHtml(err && err.message || err),
         translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
     });
+}
+
+function restoreSelectedArchiveWorker () {
+    if (!selectedArchive || libzimWorkerManager.isActive(selectedArchive)) return;
+    libzimWorkerManager.setArchive(selectedArchive);
+    if (selectedArchive._libzimInitOwner && selectedArchive.file && selectedArchive.file._files) {
+        var workerConfig = libzimWorkerManager.getWorkerConfig(params.libzimMode);
+        libzimWorkerManager.initialize(selectedArchive, selectedArchive.file._files, workerConfig.url).catch(function (err) {
+            console.error('Could not restore libzim worker for the selected archive!', err);
+        });
+    }
 }
 
 /**

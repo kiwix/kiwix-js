@@ -203,6 +203,7 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
         var fileArray = [].slice.call(fileList);
         // The constructor has been called with an array of File/Blob parameter
         createZimfile(fileArray).catch(function (err) {
+            if (!libzimWorkerManager.isLatestLoad(that)) return;
             // Usually the browser could not read the file (e.g. it has been moved, or the OS denied it access), which would otherwise
             // go unreported. Any other error (e.g. a truncated or corrupt file) is reported as such, so that the user is not wrongly
             // told to pick the archive again. We pass the raw error back, so that the UI can decide how to word and display it
@@ -215,6 +216,7 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
             that._searchArchiveParts(storage, path.slice(0, -2)).then(function (fileArray) {
                 createZimfile(fileArray);
             }).catch(function (error) {
+                if (!libzimWorkerManager.isLatestLoad(that)) return;
                 callbackError((translateUI.t('dialog-readsplitzim-error-message') || 'Error reading files in split archive') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
             });
@@ -222,6 +224,7 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
             storage.get(path).then(function (file) {
                 createZimfile([file]);
             }).catch(function (error) {
+                if (!libzimWorkerManager.isLatestLoad(that)) return;
                 callbackError((translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
             });
