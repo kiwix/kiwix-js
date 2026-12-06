@@ -2,6 +2,7 @@
 
 var REQUEST_TIMEOUT_MS = 30000;
 var activeArchive = null;
+var latestArchive = null;
 var worker = null;
 var initPromise = null;
 var workerState = 'inactive';
@@ -82,7 +83,16 @@ var libzimWorkerManager = {
         return { type: type, url: 'js/lib/libzim-' + type + '.js' };
     },
 
+    beginArchiveLoad: function (archive) {
+        latestArchive = archive;
+    },
+
+    isLatestLoad: function (archive) {
+        return latestArchive === archive;
+    },
+
     setArchive: function (archive) {
+        latestArchive = archive;
         if (activeArchive !== archive) {
             clearWorker(makeWorkerError('ARCHIVE_CHANGED', 'The active archive changed'), null, archive ? 'not-initialized' : 'inactive');
             activeArchive = archive;
@@ -169,6 +179,7 @@ var libzimWorkerManager = {
         if (archive && activeArchive !== archive) return;
         clearWorker(makeWorkerError('ARCHIVE_CHANGED', 'Libzim worker terminated'), null, 'inactive');
         activeArchive = null;
+        if (!archive || latestArchive === archive) latestArchive = null;
     }
 };
 

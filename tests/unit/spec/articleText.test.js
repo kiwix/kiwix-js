@@ -131,13 +131,21 @@ describe('articleText', function () {
         ]);
     });
 
-    it('resolves internal meta-refresh stubs to a decoded ZIM entry path without query or fragment', function () {
-        const extracted = articleText.extractHtmlArticle(
+    it('resolves internal meta-refresh stubs with spaces, semicolons, query/fragment, and percent-encoding over a base containing %', function () {
+        expect(articleText.extractHtmlArticle(
             '<html><head><meta HTTP-EQUIV="ReFrEsH" content="0;URL=Caf%C3%A9.html?view=1#topic"></head><body></body></html>',
-            'A/stub.html'
-        );
+            'A/100%/stub'
+        )).to.deep.equal({ redirectPath: 'A/100%/Café.html' });
 
-        expect(extracted).to.deep.equal({ redirectPath: 'A/Café.html' });
+        expect(articleText.extractHtmlArticle(
+            '<html><head><meta http-equiv="refresh" content="0;url=New York.html"></head><body></body></html>',
+            'A/stub.html'
+        )).to.deep.equal({ redirectPath: 'A/New York.html' });
+
+        expect(articleText.extractHtmlArticle(
+            '<html><head><meta http-equiv="refresh" content="0;url=a;b.html"></head><body></body></html>',
+            'A/stub.html'
+        )).to.deep.equal({ redirectPath: 'A/a;b.html' });
     });
 
     it('requires rendering for an empty HTML body redirected externally by meta refresh', function () {

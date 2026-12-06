@@ -70,6 +70,7 @@ import libzimWorkerManager from './libzimWorkerManager.js';
 function ZIMArchive (storage, path, callbackReady, callbackError) {
     var that = this;
     that.file = null;
+    libzimWorkerManager.beginArchiveLoad(that);
     var whenZimReady = function () {
         // Add time-critical metadata from the M/ namespace that you need early access to here
         // Note that adding metadata here delays the reporting of the ZIM archive as ready
@@ -110,6 +111,7 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
     };
     var createZimfile = function (fileArray) {
         return zimfile.fromFileArray(fileArray).then(function (file) {
+            if (!libzimWorkerManager.isLatestLoad(that)) return;
             that.file = file;
             libzimWorkerManager.setArchive(that);
             // Set a global parameter to report the search provider type
@@ -159,6 +161,14 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                         if (!libzimWorkerManager.isActive(that)) return;
                         params.searchProvider += ': ERROR';
                         console.error('The libzim worker could not be instantiated!', err);
+                        if (params.useLibzim && typeof callbackError === 'function') {
+                            if (storage && !path) {
+                                callbackError(err, that.file._files[0] && that.file._files[0].name);
+                            } else {
+                                callbackError((translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(err && err.message || err),
+                                    translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
+                            }
+                        }
                     });
                 } else {
                     // var message = 'Full text searching is not available because ';

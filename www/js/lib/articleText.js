@@ -301,15 +301,16 @@ function extractContentInOrder (container, articlePath) {
     };
 }
 
-function resolveArchivePath (targetPath, articlePath) {
-    if (!articlePath || !targetPath || targetPath.charAt(0) === '#') return targetPath;
-    var base = articlePath.split('/');
-    base.pop();
+function resolveArchivePath (targetPath, articlePath, decodeTarget) {
+    if (!targetPath || targetPath.charAt(0) === '#') return targetPath;
+    if (!articlePath && !decodeTarget) return targetPath;
+    var base = articlePath ? articlePath.split('/') : [];
+    if (base.length) base.pop();
     var segments = targetPath.charAt(0) === '/' ? [] : base;
     targetPath.replace(/\\/g, '/').split('/').forEach(function (segment) {
         if (!segment || segment === '.') return;
         if (segment === '..') segments.pop();
-        else segments.push(segment);
+        else segments.push(decodeTarget ? decodeArchivePath(segment) : segment);
     });
     return segments.join('/');
 }
@@ -320,8 +321,14 @@ function extractMetaRefreshTarget (document) {
         var metaElement = metaElements[metaIndex];
         if (!/^refresh$/i.test(metaElement.getAttribute('http-equiv') || '')) continue;
         var content = metaElement.getAttribute('content') || '';
-        var match = /(?:^|;)\s*url\s*=\s*(?:'([^']+)'|"([^"]+)"|([^;'"\s]+))/i.exec(content);
-        if (match) return (match[1] || match[2] || match[3] || '').trim();
+        var match = /(?:^|;)\s*url\s*=\s*(.+)$/i.exec(content);
+        if (!match) continue;
+        var raw = match[1].trim();
+        if ((raw.charAt(0) === "'" && raw.charAt(raw.length - 1) === "'") ||
+            (raw.charAt(0) === '"' && raw.charAt(raw.length - 1) === '"')) {
+            raw = raw.slice(1, -1).trim();
+        }
+        if (raw) return raw;
     }
     return null;
 }
@@ -348,7 +355,7 @@ function extractHtmlArticle (html, articlePath) {
             var isExternalOrHash = /^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(refreshTarget);
             if (!isExternalOrHash) {
                 var strippedTarget = refreshTarget.replace(/#.*$/, '').replace(/\?.*$/, '');
-                var resolvedTarget = strippedTarget ? decodeArchivePath(resolveArchivePath(strippedTarget, articlePath)) : '';
+                var resolvedTarget = strippedTarget ? resolveArchivePath(strippedTarget, articlePath, true) : '';
                 if (resolvedTarget) {
                     return { redirectPath: resolvedTarget };
                 }

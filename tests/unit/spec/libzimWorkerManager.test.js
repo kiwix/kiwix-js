@@ -42,6 +42,20 @@ describe('libzimWorkerManager archive switching', function () {
         globalThis.Worker = originalWorker;
     });
 
+    it('tracks latest archive load so an older load does not reclaim ownership', function () {
+        const archiveA = {};
+        const archiveB = {};
+        libzimWorkerManager.beginArchiveLoad(archiveA);
+        libzimWorkerManager.beginArchiveLoad(archiveB);
+
+        expect(libzimWorkerManager.isLatestLoad(archiveA)).to.equal(false);
+        expect(libzimWorkerManager.isLatestLoad(archiveB)).to.equal(true);
+
+        libzimWorkerManager.setArchive(archiveB);
+        expect(libzimWorkerManager.isActive(archiveB)).to.equal(true);
+        expect(libzimWorkerManager.isLatestLoad(archiveA)).to.equal(false);
+    });
+
     it('ignores errors from an old worker after a replacement is active', async function () {
         const oldArchive = {};
         const currentArchive = {};
