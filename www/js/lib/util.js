@@ -197,8 +197,7 @@ function escapeHtml (str) {
  * @param {Integer} end The end of the search window
  * @param {Function} query The query to run to test the current point in the window
  * @param {Boolean} lowerBound Determines the type of search
- * @returns {Promise<number|null>|number|null} A Promise for the matching or insertion index, or null if not found.
- *     When the search window is empty, the index or null is returned directly.
+ * @returns {Promise<number|null>} A Promise that resolves to the matching or insertion index, or to null if not found.
  */
 function binarySearch (begin, end, query, lowerBound) {
     if (end <= begin) {
