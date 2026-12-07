@@ -136,6 +136,11 @@ globalThis.location = window.location;
 globalThis.history = window.history;
 globalThis.Element = window.Element;
 
+// Use JSDOM's navigator if Node.js does not provide one
+if (typeof globalThis.navigator === 'undefined') {
+    globalThis.navigator = window.navigator;
+}
+
 // Mock webpHero
 globalThis.webpHero = {
     WebpMachine: class WebpMachine {
