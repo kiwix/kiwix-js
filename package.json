@@ -29,7 +29,7 @@
     "test-e2e-extension-firefox": "node tests/e2e/start-server-and-run-tests.js \"npx mocha --no-config ./tests/e2e/runners/firefox/firefox-extension.e2e.runner.js\""
   },
   "engines": {
-    "node": ">=18.18.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "5.9.0",
