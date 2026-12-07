@@ -2771,8 +2771,8 @@ function handlePopoverEvents (ev) {
     };
     // Prevent context menu on this anchor element
     anchor.addEventListener('contextmenu', suppressContextMenuHandler, true);
-    if (/touchstart|pointerdown/.test(ev.type)) {
-        anchor.touched = true; // Used to prevent dismissal of popver on mouseout if initiated by touch
+    if (/touchstart/.test(ev.type) || (ev.type === 'pointerdown' && ev.pointerType !== 'mouse')) {
+        anchor.touched = true; // Used to prevent dismissal of popover on mouseout if initiated by touch
     }
     if (anchor.style.userSelect === undefined) {
         // This prevents selection of the text in a touched link in Safari for iOS and Edge Legacy / UWP
@@ -2792,7 +2792,6 @@ function handlePopoverEvents (ev) {
     }
     const outHandler = function (e) {
         setTimeout(function () {
-            anchor.popoverisloading = false;
             if (/blur/.test(e.type) || !anchor.touched) {
                 popovers.removeKiwixPopoverDivs(iframeDoc);
                 anchor.touched = false;
