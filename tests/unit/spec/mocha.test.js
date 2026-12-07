@@ -166,6 +166,15 @@ describe('Utils', function () {
         expect(util.escapeHtml(undefined)).to.equal('');
     });
 
+    it('binarySearch returns a Promise resolving to null or begin when end <= begin', function () {
+        const query = function () { return Promise.resolve(0); };
+        return Promise.all([
+            util.binarySearch(0, 0, query).then(function (r) { expect(r).to.equal(null); }),
+            util.binarySearch(7, 7, query, true).then(function (r) { expect(r).to.equal(7); }),
+            util.binarySearch(10, 4, query, true).then(function (r) { expect(r).to.equal(10); })
+        ]);
+    });
+
     it('Distinguish file-access errors from other errors and explain them appropriately', function () {
         const accessErrors = [
             new DOMException('A requested file or directory could not be found', 'NotFoundError'),
