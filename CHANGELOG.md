@@ -7,6 +7,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 ## Unreleased
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
+* ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
 
 ### Interim update Kiwix JS v4.4.2
 
