@@ -634,6 +634,7 @@ function feedNodeWithDataURI (node, nodeAttribute, content, mimeType, callback, 
             }
             return webpMachine.decodeToCanvas(canvas, content);
         }).then(function () {
+            if (callback) callback();
             if (!checkCancelled()) {
                 if (params.useCanvasElementsForWebpTranscoding) {
                     // Replace images by canvas. This is necessary for some browsers with obsolete anti-fingerprinting protection, like IceCat 60.7
@@ -643,7 +644,6 @@ function feedNodeWithDataURI (node, nodeAttribute, content, mimeType, callback, 
                     node.setAttribute(nodeAttribute, canvas.toDataURL());
                 }
             }
-            if (callback) callback();
         }).catch(function (err) {
             console.error('There was an error decoding image in WebpMachine', err);
             if (callback) callback();

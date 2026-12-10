@@ -661,6 +661,10 @@ button {
     overflow: hidden;
 }
 
+.dark .image-gallery-thumb-container {
+    background-color: #808080;
+}
+
 .image-gallery-thumb {
     max-width: 100%;
     max-height: 100%;
