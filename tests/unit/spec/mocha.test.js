@@ -201,8 +201,42 @@ describe('Utils', function () {
 describe('ZIM initialization', function () {
     it('Set archive as ready', function () {
         expect(localZimArchive.isReady()).to.be.true;
+
     });
 
+    it('_readSlice does not pad reads beyond the archive end', async function () {
+        const file = localZimArchive.file;
+        const archive = new Blob(file._files);
+        const begin = archive.size - 10;
+        const size = 20;
+
+        const expected = new Uint8Array(
+            await archive.slice(begin, begin + size).arrayBuffer()
+        );
+
+        const actual = await file._readSlice(begin, size);
+
+        expect(actual.length).to.equal(expected.length);
+        expect(actual).to.deep.equal(expected);
+    });
+
+    it('_readSplitSlice does not pad reads beyond the archive end', async function () {
+        const file = localZimArchive.file;
+        const archive = new Blob(file._files);
+        const lastFile = file._files[file._files.length - 1];
+        const begin = archive.size - lastFile.size - 10;
+        const end = archive.size + 10;
+
+        const expected = new Uint8Array(
+            await archive.slice(begin, end).arrayBuffer()
+        );
+
+        const actual = await file._readSplitSlice(begin, end);
+
+        expect(actual.length).to.equal(expected.length);
+        expect(actual).to.deep.equal(expected);
+    });
+    
     it('_readSplitSlice returns a Uint8Array on empty and non-empty slices', async function () {
         const emptySlice = await localZimArchive.file._readSplitSlice(0, 0);
         expect(emptySlice).to.be.instanceOf(Uint8Array);

@@ -115,6 +115,9 @@ var readInt = function (data, offset, size) {
  */
 function ZIMFile (abstractFileArray) {
     this._files = abstractFileArray;
+    this._size = abstractFileArray.reduce(function (total, file) {
+        return total + file.size;
+    }, 0);
 }
 
 /**
@@ -136,7 +139,10 @@ ZIMFile.prototype._readInteger = function (offset, size) {
  * @returns {Promise<Uint8Array>} A Promise for a Uint8Array containing the requested data
  */
 ZIMFile.prototype._readSlice = function (offset, size) {
-    return FileCache.read(this, offset, offset + size);
+    if (offset >= this._size || size === 0) {
+        return Promise.resolve(new Uint8Array(0));
+    }
+    return FileCache.read(this, offset, Math.min(offset + size, this._size));
 };
 
 /**
@@ -163,10 +169,15 @@ ZIMFile.prototype._readSplitSlice = function (begin, end) {
         return Promise.resolve(new Uint8Array(0));
     } else if (readRequests.length === 1) {
         return readRequests[0];
-    } else {
+    } 
+     else {
         // Wait until all are resolved and concatenate.
         return Promise.all(readRequests).then(function (arrays) {
-            var concatenated = new Uint8Array(end - begin);
+            var concatenated = new Uint8Array(
+                arrays.reduce(function (total, item) {
+                    return total + item.byteLength;
+                }, 0)
+            );
             var offset = 0;
             arrays.forEach(function (item) {
                 concatenated.set(item, offset);
