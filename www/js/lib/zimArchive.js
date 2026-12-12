@@ -60,6 +60,10 @@ import translateUI from './translateUI.js';
  * @param {Worker} LZ A Web Worker to run the libzim Web Assembly binary
  */
 var LZ;
+var libzimOwner;
+
+// Track requests awaiting a response from the libzim worker
+var pendingLibzimRequests = new Set();
 
 /**
  * Creates a ZIM archive object to access the ZIM file at the given path in the given storage.
@@ -115,10 +119,6 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
     var createZimfile = function (fileArray) {
         return zimfile.fromFileArray(fileArray).then(function (file) {
             that.file = file;
-            // Clear the previous libzimWoker
-            LZ = null;
-            // Set a global parameter to report the search provider type
-            params.searchProvider = 'title';
             // File has been created, but we need to add any Listings which extend the archive metadata
             return that.file.setListings([
                 // Provide here any Listings for which we need to extract metadata as key:value obects to be added to the file
@@ -143,6 +143,18 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                     countName: 'fullTextIndexSize'
                 }
             ]).then(function () {
+                // Terminate the previous libzim worker and cancel outstanding requests
+                if (LZ) {
+                    LZ.terminate();
+                    LZ = null;
+                    libzimOwner = null;
+                    pendingLibzimRequests.forEach(function (cancel) {
+                        cancel();
+                    });
+                }
+
+                // Set a global parameter to report the search provider type
+                params.searchProvider = 'title';
                 that.libzimReady = null;
                 // There is currently an exception thrown in the libzim wasm if we attempt to load a split ZIM archive, so we work around
                 // In case of a split ZIM, It will not be loaded properly by libzim if libzim is enabled
@@ -154,13 +166,17 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
                     if (libzimReaderType === 'default') libzimReaderType = 'WebAssembly' in self ? 'wasm.dev' : 'asm.dev';
                     console.log('[DEBUG] Instantiating libzim ' + libzimReaderType + ' Web Worker...');
                     LZ = new Worker('js/lib/libzim-' + libzimReaderType + '.js');
+                    libzimOwner = that;
+                    var worker = LZ;
                     that.callLibzimWorker({ action: 'init', files: that.file._files }).then(function () {
+                        if (LZ !== worker) return;
                         that.libzimReady = 'ready';
                         // If user is using libzim for reading the file, we have delayed the callback till now
                         if (params.useLibzim) whenZimReady();
                         // The API panel reads this value when it is shown
                         params.searchProvider = 'fulltext: ' + libzimReaderType;
                     }).catch(function (err) {
+                        if (LZ !== worker) return;
                         params.searchProvider += ': ERROR';
                         console.error('The libzim worker could not be instantiated!', err);
                         that.libzimReady = 'error';
@@ -326,7 +342,7 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
     var dirEntries = [];
     search.scanCount = 0;
     // Launch a full-text search if possible
-    if (LZ) {
+    if (LZ && libzimOwner === that) {
         that.findDirEntriesFromFullTextSearch(search, dirEntries).then(function (fullTextDirEntries) {
             // If user initiated a new search, cancel this one
             // In particular, do not set the search status back to 'complete'
@@ -335,6 +351,12 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
             dirEntries = fullTextDirEntries;
             search.status = 'complete';
             callback(dirEntries, search);
+        }).catch(function (error) {
+            if (error && error.name === 'AbortError') {
+                search.status = 'cancelled';
+                return;
+            }
+            throw error;
         });
     }
     // No title starts with whitespace, so drop any that was typed or pasted in front of the search text. Trailing
@@ -370,7 +392,7 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
         if (search.status === 'cancelled') return callback([], search);
         if (prefixVariants.length === 0 || dirEntries.length >= search.size) {
             // We have found all the title-search entries we are going to get, so indicate search type if we're still searching
-            if (LZ && search.status !== 'complete') search.type = 'fulltext';
+            if (LZ && libzimOwner === that && search.status !== 'complete') search.type = 'fulltext';
             else search.status = 'complete';
             return callback(dirEntries, search);
         }
@@ -544,23 +566,46 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
  * @returns {Promise}
  */
 ZIMArchive.prototype.callLibzimWorker = function (parameters) {
+    if (!LZ || libzimOwner !== this) {
+        var error = new Error('Libzim worker no longer belongs to this archive');
+        error.name = 'AbortError';
+        return Promise.reject(error);
+    }
     return new Promise(function (resolve, reject) {
         console.debug('Calling libzim WebWorker with parameters', parameters);
         var tmpMessageChannel = new MessageChannel();
-        // var t0 = performance.now();
+
+        function cleanup () {
+            pendingLibzimRequests.delete(cancel);
+            tmpMessageChannel.port1.close();
+        }
+
+        function cancel () {
+            cleanup();
+            var error = new Error('Libzim request cancelled because the archive changed');
+            error.name = 'AbortError';
+            reject(error);
+        }
+
+        pendingLibzimRequests.add(cancel);
+
         tmpMessageChannel.port1.onmessage = function (event) {
-            // var t1 = performance.now();
-            // var readTime = Math.round(t1 - t0);
-            // console.debug("Response given by the WebWorker in " + readTime + " ms", event.data);
+            cleanup();
             resolve(event.data);
         };
+
         tmpMessageChannel.port1.onerror = function (event) {
-            // var t1 = performance.now();
-            // var readTime = Math.round(t1 - t0);
-            // console.error("Error sent by the WebWorker in " + readTime + " ms", event.data);
+            cleanup();
             reject(event.data);
         };
-        LZ.postMessage(parameters, [tmpMessageChannel.port2]);
+
+        try {
+            LZ.postMessage(parameters, [tmpMessageChannel.port2]);
+        } catch (error) {
+            cleanup();
+            tmpMessageChannel.port2.close();
+            reject(error);
+        }
     });
 };
 
