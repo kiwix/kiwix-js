@@ -77,6 +77,11 @@
     margin-bottom: 12px !important;
 }
 
+/* Results carry dir="auto"; align each by its own direction instead of Bootstrap's body { text-align: left } */
+#articleList a.list-group-item, .snippet-content {
+    text-align: start;
+}
+
 #top, #articleContent, #footer, article {
     transition: transform 0.3s ease;
 }

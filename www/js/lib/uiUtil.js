@@ -1892,6 +1892,7 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
+            preview.dir = 'auto';
             preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
             
             snippetHeader.appendChild(indicator);
@@ -1901,6 +1902,7 @@ function createSnippetElements(entriesArray, links, length) {
             var content = document.createElement('div');
             content.id = snippetId;
             content.className = 'snippet-content collapsed';
+            content.dir = 'auto';
             content.innerHTML = dirEntry.snippet;
             
             // Assemble and insert
