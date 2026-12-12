@@ -2375,7 +2375,7 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
             classAttribute += ' hover';
         }
         articleListDivHtml += '<a href="#" dirEntryId="' + dirEntryStringId +
-            '" class="' + classAttribute + '" role="option">' + title + '</a>';
+            '" class="' + classAttribute + '" role="option" dir="auto">' + title + '</a>';
     }
 
 
