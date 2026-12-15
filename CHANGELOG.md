@@ -7,6 +7,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 ## Unreleased
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
+* FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
 
 ### Interim update Kiwix JS v4.4.2
 
