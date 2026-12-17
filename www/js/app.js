@@ -161,7 +161,7 @@ function resizeIFrame () {
         } else {
             // Get  header height *including* its bottom margin
             const headerHeight = parseFloat(headerStyles.height) + parseFloat(headerStyles.marginBottom);
-            articleContainer.style.height = window.innerHeight - headerHeight + 'px';
+            articleContainer.style.height = uiUtil.getArticleIframeHeight(window.innerHeight - headerHeight);
             // Hide the scrollbar of Configure / About
             region.style.overflowY = 'hidden';
         }
@@ -192,6 +192,7 @@ function resizeIFrame () {
 
 document.addEventListener('DOMContentLoaded', function () {
     getDefaultLanguageAndTranslateApp();
+    uiUtil.applyArticleZoom();
     resizeIFrame();
     abstractFilesystemAccess.loadPreviousZimFile();
 });
@@ -736,6 +737,13 @@ document.getElementById('wideArticleWidthCheck').addEventListener('change', func
     if (selectedArchive && appstate.expectedArticleURLToBeDisplayed) {
         goToArticle(appstate.expectedArticleURLToBeDisplayed);
     }
+});
+document.getElementById('articleZoomSelect').addEventListener('change', function (e) {
+    params.articleZoom = parseInt(e.target.value, 10);
+    settingsStore.setItem('articleZoom', params.articleZoom, Infinity);
+    // The zoom applies to the iframe itself, so there is no need to reload the article, but we have to resize the iframe
+    uiUtil.applyArticleZoom();
+    resizeIFrame();
 });
 // Add event listeners to the About links in Configuration, so that they jump to the linked sections
 document.querySelectorAll('.aboutLinks').forEach(function (link) {
@@ -2147,9 +2155,13 @@ function setLocalArchiveFromFileList (files) {
             return;
         }
     }
-    zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (message, label) {
-        // callbackError which is called in case of an error
-        uiUtil.systemAlert(message, label);
+    zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (err, fileName) {
+        // callbackError which is called in case of an error. The archive passes back the raw error, so we word it here
+        selectFired = false; // Reset on error
+        uiUtil.systemAlert(uiUtil.isFileAccessError(err) ? uiUtil.fileAccessErrorMessage(err)
+            : (translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(fileName) +
+            '&nbsp;: ' + util.escapeHtml(err && err.message || err),
+        translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
     });
 }
 
@@ -2633,6 +2645,7 @@ function articleLoadedSW (iframeArticleContent) {
     // Set the requested appTheme - applyAppTheme will handle fallbacks silently
     uiUtil.applyAppTheme(params.appTheme);
     uiUtil.applyArticleWidth(iframeArticleContent.contentDocument);
+    uiUtil.applyArticleFontSize(iframeArticleContent.contentDocument);
     // Display the iframe content
     iframeArticleContent.style.display = '';
     articleContainer.style.display = '';
@@ -3310,6 +3323,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         // Set the requested appTheme - applyAppTheme will handle fallbacks silently
         uiUtil.applyAppTheme(params.appTheme);
         uiUtil.applyArticleWidth(iframeContentDocument);
+        uiUtil.applyArticleFontSize(iframeContentDocument);
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
 
