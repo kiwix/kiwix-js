@@ -11,6 +11,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: The Table of Contents now shows for classic Zimit archives in ServiceWorker mode, where the article is displayed in a nested iframe
 * FIX: The Table of Contents no longer fails to open on a classic Zimit page reached by navigation before the page has been scrolled
 * FIX: The Table of Contents now closes when a new article loads, instead of staying open with the previous article's headings
+* FIX: Clicking an entry in the Table of Contents no longer adds an entry to the browser's history, so Back and Forward move by one article
 
 ### Interim update Kiwix JS v4.4.2
 
