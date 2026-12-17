@@ -200,6 +200,8 @@ window.addEventListener('resize', resizeIFrame);
 
 // Define behavior of HTML elements
 var searchArticlesFocused = false;
+// Set when a search result is chosen, so that the blur of #prefix this causes does not hide the loading spinner
+var launchingArticleFromSearch = false;
 const searchArticle = document.getElementById('searchArticles')
 searchArticle.addEventListener('click', function () {
     var prefix = document.getElementById('prefix').value;
@@ -365,6 +367,7 @@ prefixElement.addEventListener('input', function (e) {
 });
 // Restore the search results if user goes back into prefix field
 prefixElement.addEventListener('focus', function () {
+    launchingArticleFromSearch = false;
     if (document.getElementById('prefix').value !== '') {
         region.style.overflowY = 'auto';
         const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
@@ -378,7 +381,10 @@ prefixElement.addEventListener('blur', function () {
         appstate.search.status = 'cancelled';
         region.style.overflowY = 'hidden';
         region.style.height = 'auto';
-        uiUtil.spinnerDisplay(false);
+        // Chromium and Firefox fire this blur inside the focus() call that launches a chosen result, before the
+        // spinner is shown, but IE11 fires it afterwards, so skip hiding the spinner when a result was just chosen
+        if (launchingArticleFromSearch) launchingArticleFromSearch = false;
+        else uiUtil.spinnerDisplay(false);
         document.getElementById('articleListWithHeader').style.display = 'none';
     }
 });
@@ -2408,6 +2414,7 @@ function findDirEntryFromDirEntryIdAndLaunchArticleRead (dirEntryId) {
     if (selectedArchive && selectedArchive.isReady()) {
         var dirEntry = selectedArchive.parseDirEntryId(dirEntryId);
         // Remove focus from search field to hide keyboard and to allow navigation keys to be used
+        launchingArticleFromSearch = true;
         document.getElementById('articleContent').contentWindow.focus();
         document.getElementById('searchingArticles').style.display = '';
         if (dirEntry.isRedirect()) {
