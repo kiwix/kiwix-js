@@ -248,7 +248,10 @@ function setUpTOC () {
     });
     Array.from(ToCList.getElementsByTagName('a'))
         .forEach(function (listElement) {
-            listElement.addEventListener('click', function () {
+            listElement.addEventListener('click', function (event) {
+                // Don't let the browser follow href="#", which would add an entry to the history on every click,
+                // so that the next Back or Forward would only return to that entry instead of changing article
+                event.preventDefault();
                 const sectionEle = innerDoc.getElementById(this.dataset.headingId)
 
                 const sectionsToOpen = getParentSections(sectionEle); // get all parents which are 'section' or 'details'
