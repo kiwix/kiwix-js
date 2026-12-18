@@ -327,7 +327,10 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
     search.scanCount = 0;
     // Launch a full-text search if possible
     if (LZ) {
-        that.findDirEntriesFromFullTextSearch(search, dirEntries).then(function (fullTextDirEntries) {
+        that.findDirEntriesFromFullTextSearch(search, dirEntries).catch(function (err) {
+            console.error('Full-text search failed:', err);
+            return dirEntries;
+        }).then(function (fullTextDirEntries) {
             // If user initiated a new search, cancel this one
             // In particular, do not set the search status back to 'complete'
             // as that would cause outdated results to unexpectedly pop up
@@ -487,7 +490,7 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
     var resultsNeeded = params.maxSearchResultsSize;
     var searchType = params.libzimSearchType || 'search';
     return this.callLibzimWorker({ action: searchType, text: search.prefix, numResults: resultsNeeded }).then(function (returned) {
-        if (returned) {
+        if (returned && Array.isArray(returned.results)) {
             var dirEntryPaths = [];
             var fullTextPaths = [];
             var snippets = [];
@@ -525,6 +528,7 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
             }
             return Promise.all(promisesForDirEntries).then(function (fullTextDirEntries) {
                 for (var l = 0; l < fullTextDirEntries.length; l++) {
+                    if (!fullTextDirEntries[l]) continue;
                     // Add snippet to the new DirEntry
                     fullTextDirEntries[l].snippet = snippets[l];
                     dirEntries.push(fullTextDirEntries[l]);
