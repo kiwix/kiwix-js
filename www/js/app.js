@@ -2358,29 +2358,10 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
     articleListHeaderMessageDiv.textContent = message;
 
     var articleListDiv = document.getElementById('articleList');
-    var articleListDivHtml = '';
     var listLength = dirEntryArray.length < params.maxSearchResultsSize ? dirEntryArray.length : params.maxSearchResultsSize;
-    var dirEntry;
-    // Build only the article links first
-    for (var i = 0; i < listLength; i++) {
-        dirEntry = dirEntryArray[i];
-        var dirEntryStringId = encodeURIComponent(dirEntry.toStringId());
-        var title = dirEntry.title || dirEntry.getTitleOrUrl();
-        // Make title bold if entry has a snippet
-        if (dirEntry.snippet) {
-            title = '<strong>' + title + '</strong>';
-        }
-        let classAttribute = 'list-group-item';
-        if (i === 0) {
-            classAttribute += ' hover';
-        }
-        articleListDivHtml += '<a href="#" dirEntryId="' + dirEntryStringId +
-            '" class="' + classAttribute + '" role="option">' + title + '</a>';
-    }
-
-
-    // Set the innerHTML once
-    articleListDiv.innerHTML = articleListDivHtml;
+    // Build only the article links first, with the titles as text so that they are never parsed as HTML [kiwix-js #1610]
+    articleListDiv.innerHTML = '';
+    articleListDiv.appendChild(uiUtil.createArticleListLinks(dirEntryArray, listLength));
 
     // Now add snippets and event listeners in a single loop
     var articleLinks = articleListDiv.querySelectorAll('a[dirEntryId]');
