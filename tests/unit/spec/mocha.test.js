@@ -196,6 +196,43 @@ describe('Utils', function () {
         expect(withPath).to.contain('C:\\Archives &amp; &lt;ZIMs&gt;\\wiki.zim');
         expect(withPath).to.not.contain('<ZIMs>');
     });
+
+    it('Show search result titles as text, not as HTML', function () {
+        const entry = (title, url, snippet) => ({
+            title: title,
+            snippet: snippet,
+            toStringId: () => 'C|' + url + '|' + title,
+            getTitleOrUrl: () => title || url
+        });
+        // Real title from langdev.stackexchange.com_en_all_2026-10.zim [kiwix-js #1610]
+        const langdev = 'In HTML5, why does the `<source>` tag use the `src` attribute in `<video>` and `<audio>` elements, but it uses the `srcset` in a `<picture>` element?';
+        const entries = [
+            entry(langdev, 'questions/4222'),
+            entry('Probe <img src=x onerror="window.titleProbe=1">', 'probe', 'a <b>snippet</b>'),
+            entry('Tom &amp; Jerry', 'tom'),
+            entry('', 'questions/no-title'),
+            entry('Not listed', 'not-listed')
+        ];
+        const fragment = uiUtil.createArticleListLinks(entries, 4);
+        const links = fragment.querySelectorAll('a');
+        expect(links.length).to.equal(4);
+        expect(links[0].textContent).to.equal(langdev);
+        expect(links[0].querySelectorAll('*').length).to.equal(0);
+        expect(links[0].getAttribute('dirEntryId')).to.equal(encodeURIComponent('C|questions/4222|' + langdev));
+        expect(links[0].getAttribute('href')).to.equal('#');
+        expect(links[0].getAttribute('role')).to.equal('option');
+        expect(links[0].className).to.equal('list-group-item hover');
+        expect(links[1].className).to.equal('list-group-item');
+        // An entry with a snippet has its title in bold, still as text
+        expect(links[1].children.length).to.equal(1);
+        expect(links[1].children[0].tagName).to.equal('STRONG');
+        expect(links[1].children[0].textContent).to.equal('Probe <img src=x onerror="window.titleProbe=1">');
+        expect(links[1].querySelector('img')).to.be.null;
+        // An entity in a title is shown as typed, not decoded
+        expect(links[2].textContent).to.equal('Tom &amp; Jerry');
+        // An entry without a title falls back to its url
+        expect(links[3].textContent).to.equal('questions/no-title');
+    });
 });
 
 describe('ZIM initialization', function () {
