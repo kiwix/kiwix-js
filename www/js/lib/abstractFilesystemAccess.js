@@ -116,10 +116,18 @@ function updateZimDropdownOptions (files, selectedFile) {
     const options = [];
     let count = 0;
 
-    // Reset the dropdown to empty, when there are files to show
-    // The placeholder is shown in the HTML when there are no files
-    if (files.length !== 0) {
+    // Reset the dropdown to empty when there are files to show, or when a previously
+    // populated folder has become empty and the placeholder needs to be restored
+    const hasOnlyPlaceholder = select.options.length === 1 && select.options[0].value === '';
+    if (files.length !== 0 || !hasOnlyPlaceholder) {
         select.innerHTML = '';
+        if (files.length === 0) {
+            const placeholder = new Option(translateUI.t('configure-select-file-first-option') || 'Pick a file or folder...', '');
+            placeholder.disabled = true;
+            placeholder.selected = true;
+            placeholder.setAttribute('data-i18n', 'configure-select-file-first-option');
+            select.appendChild(placeholder);
+        }
     };
     // Create a new option for each fileName or for the zimaa part of a split archive
     files.forEach((fileName) => {
