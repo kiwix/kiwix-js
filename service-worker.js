@@ -103,6 +103,12 @@ const regexpZIMUrlWithNamespace = /(?:^|\/)([^/]+\/)([-ABCHIJMUVWX])\/(.+)/;
 const regexpByteRangeHeader = /^\s*bytes=(\d+)-/;
 
 /**
+ * Pattern to parse a suffix byte range request ("bytes=-N"), which asks for the last N bytes
+ * @type {RegExp}
+ */
+const regexpByteSuffixRangeHeader = /^\s*bytes=-(\d+)\s*$/;
+
+/**
  * The list of files that the app needs in order to run entirely from offline code
  */
 const precacheFiles = [
@@ -617,9 +623,11 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                 }
 
                 var slicedData = msgPortEvent.data.content;
+                var isPartialContent = false;
 
                 if (range && zimType === 'zimit') {
                     headers.set('Content-Range', range + '/*');
+                    isPartialContent = true;
                 } else if (range && slicedData !== null) {
                     // The browser asks for a range of bytes (usually for a video or audio stream)
                     // In this case, we partially honor the request: if it asks for offsets x to y,
@@ -628,18 +636,31 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     // So it's probably better to send all we have: hopefully it will avoid some subsequent requests of
                     // the browser to get the following chunks (which would trigger some other complete reads in the ZIM file)
                     // This might be improved in the future with the libzim wasm backend, that should be able to handle ranges.
+                    var begin = null;
                     const partsOfRangeHeader = regexpByteRangeHeader.exec(range);
-                    const begin = partsOfRangeHeader[1];
-                    const end = contentLength - 1;
-                    slicedData = slicedData.slice(begin);
-
-                    headers.set('Content-Range', 'bytes ' + begin + '-' + end + '/' + contentLength);
-                    headers.set('Content-Length', end - begin + 1);
+                    const partsOfSuffixRangeHeader = regexpByteSuffixRangeHeader.exec(range);
+                    if (partsOfRangeHeader) {
+                        begin = parseInt(partsOfRangeHeader[1], 10);
+                    } else if (partsOfSuffixRangeHeader) {
+                        // Suffix range ("bytes=-N") asks for the last N bytes; clamp to the start of the content
+                        const suffixLength = parseInt(partsOfSuffixRangeHeader[1], 10);
+                        if (suffixLength > 0 && contentLength > 0) {
+                            begin = Math.max(contentLength - suffixLength, 0);
+                        }
+                    }
+                    if (begin !== null) {
+                        const end = contentLength - 1;
+                        slicedData = slicedData.slice(begin);
+                        const slicedLength = slicedData.byteLength !== undefined ? slicedData.byteLength : slicedData.length;
+                        headers.set('Content-Range', 'bytes ' + begin + '-' + end + '/' + contentLength);
+                        headers.set('Content-Length', slicedLength);
+                        isPartialContent = true;
+                    }
                 }
 
                 var responseInit = {
                     // HTTP status is usually 200, but has to be 206 when partial content (range) is sent
-                    status: range ? 206 : 200,
+                    status: isPartialContent ? 206 : 200,
                     statusText: 'OK',
                     headers: headers
                 };
