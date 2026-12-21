@@ -545,6 +545,17 @@ document.getElementById('useLibzim').addEventListener('click', function () {
     window.location.reload();
 });
 
+// Expand or collapse the archive details [kiwix-js #1619]
+document.getElementById('archiveDetailsHeader').addEventListener('click', function () {
+    toggleArchiveDetails();
+});
+document.getElementById('archiveDetailsHeader').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' || event.key === ' ' || event.keyCode === 32) {
+        event.preventDefault();
+        toggleArchiveDetails();
+    }
+});
+
 document.getElementById('libzimSearchType').addEventListener('change', function (e) {
     params.libzimSearchType = e.target.checked ? 'searchWithSnippets' : 'search';
     settingsStore.setItem('libzimSearchType', params.libzimSearchType, Infinity);
@@ -789,12 +800,7 @@ function focusPrefixOnHomeKey (event) {
  * */
 async function verifyLoadedArchive (archive) {
     // We construct an HTML element to show the user the alert with the metadata contained in it
-    const metadataLabels = {
-        name: translateUI.t('dialog-metadata-name') || 'Name: ',
-        creator: translateUI.t('dialog-metadata-creator') || 'Creator: ',
-        publisher: translateUI.t('dialog-metadata-publisher') || 'Publisher: ',
-        scraper: translateUI.t('dialog-metadata-scraper') || 'Scraper: '
-    }
+    const metadataLabels = getArchiveMetadataLabels();
 
     const verificationBody = document.createElement('div');
 
@@ -925,6 +931,46 @@ function checkAndDisplayInjectionModeChangeAlert () {
     params.defaultModeChangeAlertDisplayed = true;
 }
 
+/** Gets the translated labels for the archive metadata fields @returns {Object} The field labels */
+function getArchiveMetadataLabels () {
+    return {
+        name: translateUI.t('dialog-metadata-name') || 'Name: ',
+        creator: translateUI.t('dialog-metadata-creator') || 'Creator: ',
+        publisher: translateUI.t('dialog-metadata-publisher') || 'Publisher: ',
+        scraper: translateUI.t('dialog-metadata-scraper') || 'Scraper: '
+    };
+}
+
+/** Fills the archive details disclosure in the API Status panel from the loaded archive */
+function refreshArchiveDetails () {
+    var container = document.getElementById('archiveDetailsContainer');
+    if (!container) return;
+    if (!selectedArchive || !selectedArchive.isReady()) {
+        container.style.display = 'none';
+        return;
+    }
+    var metadataLabels = getArchiveMetadataLabels();
+    container.style.display = 'block';
+    // The internal name is shown, not the file name [kiwix-js #1619]
+    // The metadata comes from the archive and can be spoofed, so use textContent
+    document.getElementById('archiveDetailsName').textContent = selectedArchive.name || '-';
+    document.getElementById('archiveDetailsCreator').textContent = metadataLabels.creator + (selectedArchive.creator || '-');
+    document.getElementById('archiveDetailsPublisher').textContent = metadataLabels.publisher + (selectedArchive.publisher || '-');
+    document.getElementById('archiveDetailsScraper').textContent = metadataLabels.scraper + (selectedArchive.scraper || '-');
+    document.getElementById('archiveDetailsWarning').textContent = translateUI.t('dialog-metadata-warning') || 'Warning: above data can be spoofed!';
+}
+
+/** Expands or collapses the archive details disclosure @param {Boolean} [expand] True to expand, false to collapse, omit to toggle */
+function toggleArchiveDetails (expand) {
+    var header = document.getElementById('archiveDetailsHeader');
+    var content = document.getElementById('archiveDetailsContent');
+    if (!header || !content) return;
+    var isExpanded = typeof expand === 'undefined' ? header.getAttribute('aria-expanded') !== 'true' : !!expand;
+    header.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+    if (isExpanded) content.classList.remove('collapsed');
+    else content.classList.add('collapsed');
+}
+
 /**
  * Displays or refreshes the API status shown to the user
  */
@@ -988,6 +1034,8 @@ function refreshAPIStatus () {
         var pwaOriginStatusDiv = document.getElementById('pwaOriginStatus');
         pwaOriginStatusDiv.className = 'apiAvailable';
         pwaOriginStatusDiv.innerHTML = (translateUI.t('api-pwa-origin-label') || 'PWA Origin:') + ' ' + window.location.origin;
+        // Update the archive details disclosure
+        refreshArchiveDetails();
         // Add a warning colour to the API Status Panel if any of the above tests failed
         apiStatusPanel.classList.add(apiPanelClass);
         // Set visibility of UI elements. DEV: the question is not which mode we are in, but whether there is a Service
@@ -2166,6 +2214,8 @@ function setLocalArchiveFromFileList (files) {
  */
 async function archiveReadyCallback (archive) {
     selectedArchive = archive;
+    // Fill the archive details disclosure if Configuration is showing
+    refreshArchiveDetails();
     // A css cache significantly speeds up the loading of CSS files (used by default in jQuery mode)
     selectedArchive.cssCache = new Map();
     if (selectedArchive.zimType !== 'zimit') {

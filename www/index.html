@@ -810,6 +810,18 @@
                                 <div id="decompressorAPIStatus"></div>
                                 <div id="searchProviderStatus"></div>
                                 <div id="pwaOriginStatus"></div>
+                                <!-- Loaded archive details [kiwix-js #1619] -->
+                                <div id="archiveDetailsContainer" style="display: none;">
+                                    <div id="archiveDetailsHeader" role="button" tabindex="0" aria-expanded="false" aria-controls="archiveDetailsContent">
+                                        <span id="archiveDetailsIndicator">▶</span><span data-i18n="api-zim-loaded-label">ZIM loaded:</span> <span id="archiveDetailsName">-</span>
+                                    </div>
+                                    <div id="archiveDetailsContent" class="collapsed">
+                                        <p id="archiveDetailsCreator" class="archive-metadata"></p>
+                                        <p id="archiveDetailsPublisher" class="archive-metadata"></p>
+                                        <p id="archiveDetailsScraper" class="archive-metadata"></p>
+                                        <p id="archiveDetailsWarning" class="archive-metadata"></p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
