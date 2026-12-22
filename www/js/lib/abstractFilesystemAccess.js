@@ -261,6 +261,9 @@ function getSelectedZimFromCache (selectedFilename) {
                         files.push(await entry.getFile());
                     }
                 }
+                if (files.length === 0) {
+                    return reject(new Error('Selected archive not found in cached directory: ' + selectedFilename));
+                }
                 resolve(files);
             } else {
                 const file = await fileOrDirHandle.getFile();
