@@ -174,7 +174,10 @@ function decodeHtmlEntities (text) {
 
 function snippetToPlainText (snippet) {
     if (typeof snippet !== 'string') return '';
-    return decodeHtmlEntities(snippet.replace(/<[^>]*>/g, '')).replace(/[\t\r\n\f ]+/g, ' ').trim();
+    // libzim wraps matches in <b> tags. Remove only those markers before decoding
+    // literal text. Like titles, snippets are untrusted text and must be rendered with textContent.
+    var text = snippet.split(/<\/?b>/i).join('');
+    return decodeHtmlEntities(text).replace(/[\t\r\n\f ]+/g, ' ').trim();
 }
 
 function makeError (code, message) {

@@ -108,6 +108,18 @@ describe('articleText', function () {
             .to.throw('Unsupported article content type');
     });
 
+    it('cleans long whitespace runs without changing preformatted spacing', function () {
+        const padding = ' \t'.repeat(10000);
+        const html = '<article><p>First' + padding + '</p><pre>  a\t b  </pre><p>Last' + padding + '</p></article>';
+        expect(articleText.extractHtmlArticle(html).text).to.equal('First\n  a\t b  \nLast');
+    });
+
+    it('skips empty refresh targets and preserves quoted paths with delimiters', function () {
+        const html = '<meta http-equiv="refresh" content="0;url=' + ' '.repeat(10000) + '">' +
+            '<meta http-equiv="refresh" content="0; URL = &quot;New%20York;a.html#one?two&quot;">';
+        expect(articleText.extractHtmlArticle(html, 'A/stub').redirectPath).to.equal('A/New York;a.html');
+    });
+
     it('collapses whitespace runs across adjacent block and inline nodes', function () {
         const html = '<article><h2>Section</h2><div> \n </div><ul><li>First</li><li>Second</li></ul><div>   </div><p>After</p></article>';
         const extracted = articleText.extractHtmlArticle(html);

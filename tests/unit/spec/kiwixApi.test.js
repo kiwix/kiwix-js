@@ -76,7 +76,7 @@ describe('kiwixApi', function () {
         expect(infoCalls).to.equal(0);
     });
 
-    it('maps search and suggest results to public shapes and strips HTML from snippets', async function () {
+    it('maps search and suggest results to public shapes and removes libzim highlights from snippets', async function () {
         const api = createApi({
             callWorker: function (message) {
                 if (message.action === 'searchWithSnippets') {
@@ -107,6 +107,20 @@ describe('kiwixApi', function () {
             ok: true,
             data: [{ path: 'A/Kiwix', title: 'Kiwix' }]
         });
+    });
+
+    it('preserves literal comparisons and decodes escaped markup only once', async function () {
+        const api = createApi({
+            callWorker: () => ({ results: [
+                { snippet: '2 < 3 and <B>5</B> > 4' },
+                { snippet: '&lt;b&gt;literal&lt;/b&gt; &amp;lt; <b>match</b>' }
+            ] })
+        });
+        const result = await api.search({ query: 'match' });
+        expect(result.data.map(item => item.snippet)).to.deep.equal([
+            '2 < 3 and 5 > 4',
+            '<b>literal</b> &lt; match'
+        ]);
     });
 
     it('returns FULLTEXT_UNAVAILABLE when the archive has no full-text index', async function () {
