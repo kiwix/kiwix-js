@@ -90,6 +90,8 @@ function translateApp (languageCode) {
             translateString('home-prefix-label') || 'Search articles');
         document.getElementById('formArticleSearch').setAttribute('aria-label',
             translateString('home-prefix-label') || 'Search articles');
+        document.getElementById('dropup').setAttribute('aria-label',
+            translateString('home-btn-toc') || 'Table of Contents');
     }).catch(function (err) {
         console.error('Error translating the UI', err);
         throw err;

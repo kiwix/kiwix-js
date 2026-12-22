@@ -14,6 +14,7 @@ document.localeJson = {
       "home-btn-fileselect": "Seleccione archivo(s) ZIM",
       "home-btn-forward": "Adelante",
       "home-btn-navbar-tip": "Mostrar u ocultar el menú de navegación",
+      "home-btn-toc": "Índice",
       "home-btn-top": "Arriba",
       "home-prefix-placeholder": "Buscar...",
       "home-prefix-label": "Buscar artículos",
