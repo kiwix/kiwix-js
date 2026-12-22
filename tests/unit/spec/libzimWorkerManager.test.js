@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs';
+import zimfile from '../../../www/js/lib/zimfile.js';
 import { expect } from 'chai';
 import { describe, it, beforeEach, afterEach } from 'mocha';
 import libzimWorkerManager from '../../../www/js/lib/libzimWorkerManager.js';
@@ -40,6 +42,67 @@ describe('libzimWorkerManager archive switching', function () {
     afterEach(function () {
         libzimWorkerManager.terminate();
         globalThis.Worker = originalWorker;
+    });
+
+    it('keeps the current reader usable when the next archive fails to read its listings', async function () {
+        const current = Object.create(zimArchiveModule.ZIMArchive.prototype);
+        libzimWorkerManager.setArchive(current);
+        const init = libzimWorkerManager.initialize(current, [], 'worker.js');
+        workers[0].finishInitialization();
+        await init;
+
+        const blob = new Blob([readFileSync('tests/zims/foo-zstd/foo-zstd.zim')]);
+        blob.name = 'broken.zim';
+        const file = await zimfile.fromFileArray([blob]);
+        const failure = new Error('Cannot read directory');
+        file.dirEntryByUrlIndex = () => Promise.reject(failure);
+        const original = zimfile.fromFileArray;
+        zimfile.fromFileArray = () => Promise.resolve(file);
+        try {
+            const error = await new Promise((resolve, reject) => {
+                new zimArchiveModule.ZIMArchive([blob], null, reject, resolve);
+            });
+            expect(error).to.equal(failure);
+            expect(workers[0].terminated).not.to.equal(true);
+            expect(await current.callLibzimWorker({ action: 'getEntryByPath', path: 'A/Home' }))
+                .to.deep.equal({ action: 'getEntryByPath' });
+        } finally {
+            zimfile.fromFileArray = original;
+        }
+    });
+
+    it('ignores late metadata while the newer archive is still reading its header', async function () {
+        const original = zimArchiveModule.ZIMArchive.prototype.addMetadataToZIMFile;
+        const originalUseLibzim = globalThis.params.useLibzim;
+        globalThis.params.useLibzim = false;
+        let finishMetadata;
+        const pending = new Promise(resolve => { finishMetadata = resolve; });
+        let started;
+        const reading = new Promise(resolve => { started = resolve; });
+        zimArchiveModule.ZIMArchive.prototype.addMetadataToZIMFile = function (key) {
+            if (key === 'Creator') {
+                started();
+                return pending;
+            }
+            return Promise.resolve();
+        };
+        try {
+            const blob = new Blob([readFileSync('tests/zims/foo-zstd/foo-zstd.zim')]);
+            blob.name = 'older.zim';
+            const ready = [];
+            const older = new zimArchiveModule.ZIMArchive([blob], null, archive => ready.push(archive), started);
+            await reading;
+            const storage = { get: () => new Promise(() => {}) };
+            const newer = new zimArchiveModule.ZIMArchive(storage, 'newer.zim', () => {}, () => {});
+            finishMetadata();
+            await new Promise(resolve => setTimeout(resolve, 0));
+            expect(libzimWorkerManager.isActive(older)).to.equal(true);
+            expect(libzimWorkerManager.isLatestLoad(newer)).to.equal(true);
+            expect(ready).to.deep.equal([]);
+        } finally {
+            zimArchiveModule.ZIMArchive.prototype.addMetadataToZIMFile = original;
+            globalThis.params.useLibzim = originalUseLibzim;
+        }
     });
 
     it('tracks latest archive load so an older load does not reclaim ownership', function () {

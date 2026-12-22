@@ -348,6 +348,9 @@ ZIMFile.prototype.setListings = function (listings) {
                 that.articleCount = idxLastArticle - idxFirstArticle;
                 console.debug('Calculated article count is: ' + that.articleCount);
             });
+        }).catch(function (err) {
+            // Legacy article counts are optional and calculated in the background.
+            console.warn('Could not calculate legacy article count', err);
         });
     }
     var highestListingVersion = 0;
@@ -398,8 +401,6 @@ ZIMFile.prototype.setListings = function (listings) {
             }
             // Get the next Listing
             return listingAccessor(listings.pop());
-        }).catch(function (err) {
-            console.warn('There was an error accessing a Directory Listing', err);
         });
     };
     return listingAccessor(listings.pop());
