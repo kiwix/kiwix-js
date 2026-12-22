@@ -99,6 +99,15 @@ describe('Utils', function () {
         expect(results[1023]).to.equal('one two three four five six seven eight nine ten eleven twelve');
     });
 
+    it('Give every part after the 10th the same case as the 10th part', function () {
+        const results = util.allCaseFirstLetters('one two three four five six seven eight nine ten eleven twelve');
+
+        expect(results).to.include('one two three four five six seven eight nine Ten Eleven Twelve');
+        // Mixed case from the 10th part on would need more than 1024 combinations
+        expect(results).to.not.include('one two three four five six seven eight nine Ten eleven twelve');
+        expect(results).to.not.include('one two three four five six seven eight nine ten Eleven Twelve');
+    });
+
     it('Vary the case of every part independently for strings with exactly 10 parts', function () {
         const results = util.allCaseFirstLetters('a b c d e f g h i j');
 
