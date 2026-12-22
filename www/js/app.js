@@ -2075,7 +2075,8 @@ async function handleFileDrop (packet) {
     globalDropZone.classList.remove('dragging-over');
     // Reset drag flag
     isDraggingFiles = false;
-    var files = packet.dataTransfer.files;
+    // Copy the list now, because the browser may empty it once the drop event is over, and it is used after an await
+    var files = Array.from(packet.dataTransfer.files);
     // Remember how the file selectors are displayed, so that we can restore them if the drop cannot be read
     var selectorIds = ['selectInstructions', 'fileSelectionButtonContainer', 'downloadInstruction', 'selectorsDisplay'];
     var previousDisplay = selectorIds.map(function (id) { return document.getElementById(id).style.display; });
