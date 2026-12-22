@@ -957,7 +957,9 @@ function refreshArchiveDetails () {
     document.getElementById('archiveDetailsCreator').textContent = metadataLabels.creator + (selectedArchive.creator || '-');
     document.getElementById('archiveDetailsPublisher').textContent = metadataLabels.publisher + (selectedArchive.publisher || '-');
     document.getElementById('archiveDetailsScraper').textContent = metadataLabels.scraper + (selectedArchive.scraper || '-');
-    document.getElementById('archiveDetailsWarning').textContent = translateUI.t('dialog-metadata-warning') || 'Warning: above data can be spoofed!';
+    // The warning is an app string, and the French translation contains an HTML entity, so it needs
+    // innerHTML, as the metadata dialog does. The archive values above stay as textContent.
+    document.getElementById('archiveDetailsWarning').innerHTML = translateUI.t('dialog-metadata-warning') || 'Warning: above data can be spoofed!';
 }
 
 /** Expands or collapses the archive details disclosure @param {Boolean} [expand] True to expand, false to collapse, omit to toggle */
