@@ -738,6 +738,17 @@ document.getElementById('recordArticleHistoryCheck').addEventListener('change', 
 document.getElementById('btnClearArticleHistory').addEventListener('click', function () {
     articleHistory.clear();
 });
+// The user may turn history off or clear it in another tab, so we keep the setting and any list on display in step with that tab
+window.addEventListener('storage', function (e) {
+    if (e.key !== null && e.key !== params.keyPrefix + 'recordArticleHistory' && e.key !== params.keyPrefix + 'articleHistory') return;
+    isArticleHistoryOn();
+    if (document.getElementById('articleListWithHeader').style.display === 'none' || !document.querySelector('#articleList [data-history-path]')) return;
+    if (params.recordArticleHistory && articleHistory.getEntries().length) {
+        showArticleHistory();
+    } else {
+        document.getElementById('articleListWithHeader').style.display = 'none';
+    }
+});
 document.getElementById('wideArticleWidthCheck').addEventListener('change', function (e) {
     params.wideArticleWidth = e.target.checked;
     settingsStore.setItem('wideArticleWidth', params.wideArticleWidth, Infinity);
@@ -2305,7 +2316,7 @@ function onKeyUpPrefix () {
         var prefix = document.getElementById('prefix').value;
         if (prefix && prefix.length > 0 && prefix !== appstate.search.prefix) {
             document.getElementById('searchArticles').click();
-        } else if (params.recordArticleHistory && prefix === '' && document.activeElement === prefixElement && articleHistory.getEntries().length) {
+        } else if (prefix === '' && document.activeElement === prefixElement && isArticleHistoryOn() && articleHistory.getEntries().length) {
             // The user has turned history on and has deleted the search text, so we cancel any search and show the recently visited articles instead.
             // With history off, or with nothing to show, the search results stay available until a new search is started
             appstate.search.status = 'cancelled';
@@ -3762,7 +3773,8 @@ function recordVisitedArticle (path, title) {
         var homePages = [archive.landingPageUrl, archive.zimitStartPage].map(function (url) {
             return url ? url.replace(/\/$/, '') : url;
         });
-        if (~homePages.indexOf(zimUrl.replace(/\/$/, ''))) return;
+        // The user may have turned history off in another tab in the meantime
+        if (~homePages.indexOf(zimUrl.replace(/\/$/, '')) || !isArticleHistoryOn()) return;
         articleHistory.record(zimUrl, title || dirEntry.getTitleOrUrl());
     }).catch(function (err) {
         console.warn('Could not record the visit to', path, err);
@@ -3770,12 +3782,30 @@ function recordVisitedArticle (path, title) {
 }
 
 /**
+ * Says whether the user has turned history on. The setting is read again from the settings store, because the user may have
+ * changed it in another tab, and if it has been turned off there, the list that this tab holds in memory is deleted as well
+ * @returns {Boolean} True if history is on
+ */
+function isArticleHistoryOn () {
+    if (params.storeType === 'local_storage' || params.storeType === 'cookie') {
+        var isOn = settingsStore.getItem('recordArticleHistory') === 'true';
+        if (isOn !== params.recordArticleHistory) {
+            params.recordArticleHistory = isOn;
+            document.getElementById('recordArticleHistoryCheck').checked = isOn;
+            if (!isOn) articleHistory.clear();
+        }
+    }
+    return params.recordArticleHistory;
+}
+
+/**
  * Shows the list of recently visited articles in place of the search results, if the user has turned this on
  * and the list is not empty
  */
 function showArticleHistory () {
+    if (!isArticleHistoryOn()) return;
     var entries = articleHistory.getEntries();
-    if (!params.recordArticleHistory || !entries.length || !selectedArchive || !selectedArchive.isReady()) return;
+    if (!entries.length || !selectedArchive || !selectedArchive.isReady()) return;
     var articleList = document.getElementById('articleList');
     while (articleList.firstChild) articleList.removeChild(articleList.firstChild);
     document.getElementById('articleListHeaderMessage').textContent = translateUI.t('search-status-history') || 'Recently visited articles';
