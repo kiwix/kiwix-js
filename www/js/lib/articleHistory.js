@@ -32,7 +32,8 @@ const maxArchives = 10;
 const storageKey = 'articleHistory';
 
 // The lists in memory, one for each archive: { [file name of the archive]: { used: <ms since the epoch>, entries: [{ path, title, time }] } }
-// The entries of each list are ordered newest first
+// The entries of each list are ordered newest first. When localStorage is used, the lists are read from it again before each
+// change, because the app may be open in other tabs that record or clear the history too
 var archives = {};
 // The file name of the loaded archive
 var currentZim = '';
@@ -106,6 +107,8 @@ function setArchive (zimName) {
  */
 function record (path, title) {
     if (!params.recordArticleHistory || !path || !currentZim) return;
+    // Start from what is in storage, so that we don't overwrite what another tab has recorded, or bring back a history cleared there
+    load();
     var list = archives[currentZim] || (archives[currentZim] = { used: 0, entries: [] });
     list.entries = list.entries.filter(function (entry) {
         return entry.path !== path;
@@ -122,6 +125,8 @@ function record (path, title) {
  * @returns {Array<Object>} An array of { path, title, time } objects, where time is in ms since the epoch
  */
 function getEntries () {
+    // Another tab may have changed or cleared the lists since we last read them
+    load();
     return archives[currentZim] ? archives[currentZim].entries.slice() : [];
 }
 
