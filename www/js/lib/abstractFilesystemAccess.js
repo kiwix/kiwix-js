@@ -153,43 +153,27 @@ function updateZimDropdownOptions (files, selectedFile) {
 
 /**
  * Refreshes the directory listing from a cached directory handle
- * @returns {Promise<boolean>} True if refresh succeeded, false if no cached directory or permission denied
+ * @returns {Promise<boolean>} True if refreshed, false if no directory or permission, rejects if the directory cannot be read
  */
 async function refreshCachedDirectoryAccess () {
-    return new Promise((resolve) => {
-        cache.idxDB('zimFiles', async function (fileOrDirHandle) {
-            if (!fileOrDirHandle || fileOrDirHandle.kind !== 'directory') {
-                resolve(false);
-                return;
-            }
-            // Check permission
-            const permission = await fileOrDirHandle.queryPermission();
-            if (permission !== 'granted') {
-                // Try to request permission
-                try {
-                    const newPermission = await fileOrDirHandle.requestPermission();
-                    if (newPermission !== 'granted') {
-                        resolve(false);
-                        return;
-                    }
-                } catch (error) { // eslint-disable-line no-unused-vars
-                    // Permission denied or error - using catch for flow control
-                    resolve(false);
-                    return;
-                }
-            }
-            // Re-scan directory
-            const fileNames = [];
-            for await (const entry of fileOrDirHandle.values()) {
-                if (entry.kind === 'file' && /\.zim\w?\w?$/i.test(entry.name)) {
-                    fileNames.push(entry.name);
-                }
-            }
-            settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
-            updateZimDropdownOptions(fileNames, '');
-            resolve(true);
-        });
-    });
+    const directory = await new Promise(resolve => cache.idxDB('zimFiles', resolve));
+    if (!directory || directory.kind !== 'directory') return false;
+    if (await directory.queryPermission() !== 'granted') {
+        try {
+            if (await directory.requestPermission() !== 'granted') return false;
+        } catch {
+            return false;
+        }
+    }
+    const fileNames = [];
+    for await (const entry of directory.values()) {
+        if (entry.kind === 'file' && /\.zim\w?\w?$/i.test(entry.name)) {
+            fileNames.push(entry.name);
+        }
+    }
+    settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+    updateZimDropdownOptions(fileNames, '');
+    return true;
 }
 
 /**
