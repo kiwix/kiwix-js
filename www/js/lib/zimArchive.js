@@ -334,6 +334,11 @@ ZIMArchive.prototype.findDirEntriesWithPrefix = function (search, callback, noIn
             dirEntries = fullTextDirEntries;
             search.status = 'complete';
             callback(dirEntries, search);
+        }).catch(function (error) {
+            console.error('Full-text search failed:', error);
+            if (search.status === 'cancelled') return;
+            search.status = 'complete';
+            callback(dirEntries, search);
         });
     }
     // No title starts with whitespace, so drop any that was typed or pasted in front of the search text. Trailing
@@ -486,7 +491,7 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
     var resultsNeeded = params.maxSearchResultsSize;
     var searchType = params.libzimSearchType || 'search';
     return this.callLibzimWorker({ action: searchType, text: search.prefix, numResults: resultsNeeded }).then(function (returned) {
-        if (returned) {
+        if (returned && Array.isArray(returned.results)) {
             var dirEntryPaths = [];
             var fullTextPaths = [];
             var snippets = [];
@@ -524,6 +529,7 @@ ZIMArchive.prototype.findDirEntriesFromFullTextSearch = function (search, dirEnt
             }
             return Promise.all(promisesForDirEntries).then(function (fullTextDirEntries) {
                 for (var l = 0; l < fullTextDirEntries.length; l++) {
+                    if (!fullTextDirEntries[l]) continue;
                     // Add snippet to the new DirEntry
                     fullTextDirEntries[l].snippet = snippets[l];
                     dirEntries.push(fullTextDirEntries[l]);
