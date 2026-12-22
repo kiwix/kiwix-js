@@ -119,6 +119,27 @@ describe('Article history', function () {
         assert.lengthOf(articleHistory.getEntries(), 0);
     });
 
+    it('keeps what another tab has recorded', function () {
+        articleHistory.record('A/Ray_Charles', 'Ray Charles');
+        // Another tab adds an article to the stored list
+        const stored = JSON.parse(localStorage.getItem(storedKey));
+        stored.archives['ray_charles.zim'].entries.unshift({ path: 'A/Jazz', title: 'Jazz', time: Date.now() });
+        localStorage.setItem(storedKey, JSON.stringify(stored));
+        assert.deepEqual(articleHistory.getEntries().map(e => e.path), ['A/Jazz', 'A/Ray_Charles']);
+        articleHistory.record('A/Blues', 'Blues');
+        assert.deepEqual(JSON.parse(localStorage.getItem(storedKey)).archives['ray_charles.zim'].entries.map(e => e.path), ['A/Blues', 'A/Jazz', 'A/Ray_Charles']);
+    });
+
+    it('does not bring back a history cleared in another tab', function () {
+        articleHistory.record('A/Ray_Charles', 'Ray Charles');
+        articleHistory.record('A/Jazz', 'Jazz');
+        // Another tab clears the history
+        localStorage.removeItem(storedKey);
+        assert.lengthOf(articleHistory.getEntries(), 0);
+        articleHistory.record('A/Blues', 'Blues');
+        assert.deepEqual(JSON.parse(localStorage.getItem(storedKey)).archives['ray_charles.zim'].entries.map(e => e.path), ['A/Blues']);
+    });
+
     it('keeps the list only in memory when localStorage is not in use', function () {
         params.storeType = 'cookie';
         articleHistory.record('A/Ray_Charles', 'Ray Charles');
