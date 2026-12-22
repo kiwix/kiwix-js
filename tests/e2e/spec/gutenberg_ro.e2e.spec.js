@@ -235,6 +235,20 @@ function runTests (driver, modes, keepDriver) {
                 }
             });
 
+            if (mode === 'serviceworker') {
+                it('Returns the last four bytes of a ZIM entry for a suffix range', async function () {
+                    if (!serviceWorkerAPI) this.skip();
+                    const result = await driver.executeScript(async function () {
+                        const response = await fetch('../gutenberg_ro_all_2023-08.zim/C/11756_cover_image.jpg', {
+                            headers: { Range: 'bytes=-4' }
+                        });
+                        const bytes = new Uint8Array(await response.arrayBuffer());
+                        return [response.status, response.headers.get('Content-Range'), response.headers.get('Content-Length'), Array.from(bytes)];
+                    });
+                    assert.deepStrictEqual(result, [206, 'bytes 5124-5127/5128', '4', [0x12, 0x41, 0xff, 0xd9]]);
+                });
+            }
+
             it('Sorting books by popularity', async function () {
                 if (isJqueryMode) {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
