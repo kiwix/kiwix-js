@@ -1876,6 +1876,36 @@ function handleTitleClick(event, findDirEntryCallback) {
 }
 
 /**
+ * Creates the links of the search results list. Titles are set as text, so that a title containing angle brackets
+ * (e.g. `<video>`) is shown in full instead of being parsed as HTML [kiwix-js #1610]
+ * @param {Array} entriesArray Array of directory entries
+ * @param {Number} length Number of items to process
+ * @returns {DocumentFragment} A fragment containing one link per directory entry
+ */
+function createArticleListLinks (entriesArray, length) {
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < length; i++) {
+        var dirEntry = entriesArray[i];
+        var link = document.createElement('a');
+        link.setAttribute('href', '#');
+        link.setAttribute('dirEntryId', encodeURIComponent(dirEntry.toStringId()));
+        link.className = i === 0 ? 'list-group-item hover' : 'list-group-item';
+        link.setAttribute('role', 'option');
+        var title = dirEntry.title || dirEntry.getTitleOrUrl();
+        // Make title bold if entry has a snippet
+        if (dirEntry.snippet) {
+            var strong = document.createElement('strong');
+            strong.textContent = title;
+            link.appendChild(strong);
+        } else {
+            link.textContent = title;
+        }
+        fragment.appendChild(link);
+    }
+    return fragment;
+}
+
+/**
  * Creates and inserts snippet elements for search results
  * @param {Array} entriesArray Array of directory entries
  * @param {NodeList} links The article link elements  
@@ -2057,6 +2087,7 @@ export default {
     returnToCurrentPage: returnToCurrentPage,
     fromSection: fromSection,
     handleTitleClick: handleTitleClick,
+    createArticleListLinks: createArticleListLinks,
     createSnippetElements: createSnippetElements,
     toggleSnippet: toggleSnippet,
     attachArticleListEventListeners: attachArticleListEventListeners
