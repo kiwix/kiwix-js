@@ -240,12 +240,11 @@ describe('init.js querystring overrides', function () {
     describe('the handoff between local code and the PWA', function () {
         it('applies and stores the parameters sent when launching the PWA', function () {
             const result = loadInit(PROD_PWA, '?contentInjectionMode=serviceworker&allowInternetAccess=true' +
-                '&referrerExtensionURL=moz-extension%3A%2F%2Fabc-123&appTheme=dark_invert&showUIAnimations=true');
+                '&referrerExtensionURL=moz-extension%3A%2F%2Fabc-123&appTheme=dark_invert');
             assert.strictEqual(result.stored['kiwixjs-contentInjectionMode'], 'serviceworker');
             assert.strictEqual(result.stored['kiwixjs-allowInternetAccess'], 'true');
             assert.strictEqual(result.stored['kiwixjs-referrerExtensionURL'], 'moz-extension://abc-123');
             assert.strictEqual(result.stored['kiwixjs-appTheme'], 'dark_invert');
-            assert.strictEqual(result.stored['kiwixjs-showUIAnimations'], 'true');
         });
 
         it('applies and stores the parameters sent when reverting to local code', function () {

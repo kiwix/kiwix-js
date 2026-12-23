@@ -762,11 +762,7 @@ function displayActiveContentWarning (mode) {
                 });
                 var anchor = this.getAttribute('href');
                 document.getElementById('btnConfigure').click();
-                // We have to use a timeout or the scroll is cancelled by the slide transtion animation
-                // @TODO This is a workaround. The regression should be fixed as it affects the aboutLinks as well
-                setTimeout(function () {
-                    document.querySelector(anchor).scrollIntoView();
-                }, 600);
+                document.querySelector(anchor).scrollIntoView();
             });
         });
     }
@@ -956,67 +952,6 @@ function hideElements (...elements) {
 }
 
 /**
- * Removes the animation classes that are added by the slide animation in previous transition
- * @returns {void}
- */
-function removeAnimationClasses () {
-    const config = document.getElementById('configuration');
-    const about = document.getElementById('about');
-    const home = document.getElementById('articleContent');
-    const library = document.getElementById('library');
-
-    const tabs = [config, about, home, library]
-    tabs.forEach(tab => {
-        tab.classList.remove('slideIn_L');
-        tab.classList.remove('slideIn_R');
-        tab.classList.remove('slideOut_L');
-        tab.classList.remove('slideOut_R');
-    });
-}
-
-/**
- * Adds the slide animation between different sections
- *
- * @param {HTMLElement} sectionToShow Element which is gonna be slide in from left (show)
- * @param {HTMLElement} sectionToHide Element which is gonna be slide to the left (hide)
- * @returns {void}
- */
-function slideToLeft (sectionToShow, sectionToHide) {
-    sectionToShow.classList.add('slideIn_L');
-    setTimeout(function () {
-        sectionToShow.style.display = '';
-        // sectionToShow.classList.remove('slideIn_L');
-    }, 300);
-
-    sectionToHide.classList.add('slideOut_L');
-    setTimeout(function () {
-        sectionToHide.style.display = 'none';
-        // sectionToHide.classList.remove('slideOut_L');
-    }, 300);
-}
-
-/**
- * Adds the slide animation between different sections
- *
- * @param {HTMLElement} sectionToShow Element which is gonna be slide in from right (show)
- * @param {HTMLElement} sectionToHide Element which is gonna be slide to the right (hide)
- * @returns {void}
- */
-function slideToRight (sectionToShow, sectionToHide) {
-    sectionToHide.classList.add('slideOut_R');
-    setTimeout(function () {
-        sectionToHide.style.display = 'none';
-        // sectionToHide.classList.remove('slideOut_R');
-    }, 300);
-
-    sectionToShow.classList.add('slideIn_R');
-    setTimeout(function () {
-        sectionToShow.style.display = '';
-        // sectionToShow.classList.remove('slideIn_R');
-    }, 300);
-}
-
-/**
  * Returns the name of the section which is currently visible
  * @returns {String} The name of the section which is currently visible
  */
@@ -1032,13 +967,12 @@ function fromSection () {
 }
 
 /**
- * Adds the slide animation between different sections
+ * Shows the requested app section and hides the other sections.
  *
- * @param {String} toSection It takes the name of the section to which the animation is to be added
- * @param {Boolean} isAnimationRequired To enable or disable the animation
+ * @param {String} toSection The section to show: 'home', 'config', 'about', or 'library'.
  * @returns {void}
  */
-function tabTransitionToSection (toSection, isAnimationRequired = false) {
+function tabTransitionToSection (toSection) {
     // all the references of the sections/tabs
     const config = document.getElementById('configuration');
     const about = document.getElementById('about');
@@ -1053,53 +987,23 @@ function tabTransitionToSection (toSection, isAnimationRequired = false) {
     const extraSearchingArticles = document.getElementById('searchingArticles');
     const extraKiwixAlert = document.getElementById('kiwix-alert');
 
-    // removing any classes that have been added by previous transition
-    removeAnimationClasses()
-    const from = fromSection();
-
-    if (isAnimationRequired) {
-        if (toSection === 'home') {
-            if (from === 'config') slideToRight(home, config);
-            if (from === 'about') slideToRight(home, about);
-            if (from === 'library') slideToRight(home, library);
-
-            showElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraKiwixAlert);
-        } else if (toSection === 'config') {
-            if (from === 'about') slideToRight(config, about);
-            if (from === 'library') slideToRight(config, library);
-            if (from === 'home') slideToLeft(config, home);
-
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
-        } else if (toSection === 'about') {
-            if (from === 'library') slideToRight(about, library);
-            if (from === 'home') slideToLeft(about, home);
-            if (from === 'config') slideToLeft(about, config);
-
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
-        } else if (toSection === 'library') {
-            // it will be always coming from config page
-            slideToLeft(library, config);
-            hideElements(extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
-        }
-    } else {
-        if (toSection === 'home') {
-            hideElements(config, about, library);
-            showElements(home, extraNavBtns, extraArticleSearch, extraWelcomeText);
-        }
-        if (toSection === 'config') {
-            hideElements(about, home, library, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
-            showElements(config);
-        }
-        if (toSection === 'about') {
-            hideElements(config, home, library);
-            showElements(about);
-        }
-        if (toSection === 'library') {
-            hideElements(config, about, home, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
-            showElements(library);
-        }
+    if (toSection === 'home') {
+        hideElements(config, about, library);
+        showElements(home, extraNavBtns, extraArticleSearch, extraWelcomeText);
     }
-    // Remove any active content warning (as we will have slidden away, we don't need to use the fade out effect)
+    if (toSection === 'config') {
+        hideElements(about, home, library, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+        showElements(config);
+    }
+    if (toSection === 'about') {
+        hideElements(config, home, library);
+        showElements(about);
+    }
+    if (toSection === 'library') {
+        hideElements(config, about, home, extraNavBtns, extraArticleSearch, extraWelcomeText, extraSearchingArticles, extraKiwixAlert);
+        showElements(library);
+    }
+    // Dismiss the active content warning when switching sections.
     activeContent.style.display = 'none';
 }
 
@@ -1717,7 +1621,7 @@ function returnToCurrentPage () {
     document.getElementById('liHomeNav').classList.add('active');
     document.getElementById('btnHome').focus();
     toggleNavbar(false);
-    tabTransitionToSection('home', params.showUIAnimations);
+    tabTransitionToSection('home');
     const welcomeText = document.getElementById('welcomeText');
     welcomeText.style.display = 'none';
     document.getElementById('viewArticle').style.display = 'none';
@@ -2063,7 +1967,6 @@ export default {
     checkServerIsAccessible: checkServerIsAccessible,
     spinnerDisplay: spinnerDisplay,
     isElementInView: isElementInView,
-    removeAnimationClasses: removeAnimationClasses,
     tabTransitionToSection: tabTransitionToSection,
     applyAppTheme: applyAppTheme,
     isDarkTheme: isDarkTheme,
