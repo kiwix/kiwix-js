@@ -224,34 +224,28 @@ async function selectFileFromPickerViaFileSystemApi () {
  * @param {string} selectedFilename The name of the file to get back from DB
  * @returns {Promise<Array<File>>} The selected File Object from cache
  */
-function getSelectedZimFromCache (selectedFilename) {
-    return new Promise((resolve, reject) => {
-        cache.idxDB('zimFiles', async function (fileOrDirHandle) {
-            if (!fileOrDirHandle) {
-                return reject(new Error('No file or directory selected'));
+async function getSelectedZimFromCache (selectedFilename) {
+    const fileOrDirHandle = await new Promise(resolve => cache.idxDB('zimFiles', resolve));
+    if (!fileOrDirHandle) {
+        throw new Error('No file or directory selected');
+    }
+    if (await fileOrDirHandle.queryPermission() !== 'granted') {
+        try {
+            await fileOrDirHandle.requestPermission();
+        } catch (error) {
+            throw new Error('Permission denied', { cause: error });
+        }
+    }
+    if (fileOrDirHandle.kind === 'directory') {
+        const files = [];
+        for await (const entry of fileOrDirHandle.values()) {
+            if (util.isPartOfArchive(selectedFilename, entry.name)) {
+                files.push(await entry.getFile());
             }
-            // Request permission if not already granted
-            if ((await fileOrDirHandle.queryPermission()) !== 'granted') {
-                try {
-                    await fileOrDirHandle.requestPermission();
-                } catch (error) {
-                    return reject(new Error('Permission denied', error));
-                }
-            }
-            if (fileOrDirHandle.kind === 'directory') {
-                const files = [];
-                for await (const entry of fileOrDirHandle.values()) {
-                    if (util.isPartOfArchive(selectedFilename, entry.name)) {
-                        files.push(await entry.getFile());
-                    }
-                }
-                resolve(files);
-            } else {
-                const file = await fileOrDirHandle.getFile();
-                resolve([file]);
-            }
-        });
-    });
+        }
+        return files;
+    }
+    return [await fileOrDirHandle.getFile()];
 }
 
 /**
