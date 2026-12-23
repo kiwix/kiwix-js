@@ -1899,6 +1899,31 @@ function createArticleListLinks (entriesArray, length) {
 }
 
 /**
+ * Copies the start of an element's content into another element, up to a maximum number of characters of text, keeping
+ * the elements that wrap the copied text (e.g. the <b> tags around search terms in a snippet)
+ * @param {Element} source The element to copy from
+ * @param {Element} target The element to copy into
+ * @param {Number} maxLength The maximum number of characters of text to copy
+ */
+function appendTruncatedNodes (source, target, maxLength) {
+    var remaining = maxLength;
+    var copyChildren = function (from, to) {
+        for (var node = from.firstChild; node && remaining > 0; node = node.nextSibling) {
+            if (node.nodeType === Node.TEXT_NODE) {
+                var text = node.nodeValue.substring(0, remaining);
+                remaining -= text.length;
+                to.appendChild(document.createTextNode(text));
+            } else if (node.nodeType === Node.ELEMENT_NODE) {
+                var copy = node.cloneNode(false);
+                to.appendChild(copy);
+                copyChildren(node, copy);
+            }
+        }
+    };
+    copyChildren(source, target);
+}
+
+/**
  * Creates and inserts snippet elements for search results
  * @param {Array} entriesArray Array of directory entries
  * @param {NodeList} links The article link elements  
@@ -1929,7 +1954,12 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
-            preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
+            // The snippet is HTML (the search terms are in <b> tags), so we cut it after 80 characters of its text rather than of its
+            // markup, which could split a tag or an entity and show part of it as text [kiwix-js #1635]
+            var parsedSnippet = document.createElement('div');
+            parsedSnippet.innerHTML = dirEntry.snippet;
+            appendTruncatedNodes(parsedSnippet, preview, 80);
+            preview.appendChild(document.createTextNode('...'));
             
             snippetHeader.appendChild(indicator);
             snippetHeader.appendChild(preview);
