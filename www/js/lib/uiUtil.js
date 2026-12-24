@@ -1955,8 +1955,9 @@ function createSnippetElements(entriesArray, links, length) {
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
             // The snippet is HTML (the search terms are in <b> tags), so we cut it after 80 characters of its text rather than of its
-            // markup, which could split a tag or an entity and show part of it as text [kiwix-js #1635]
-            var parsedSnippet = document.createElement('div');
+            // markup, which could split a tag or an entity and show part of it as text [kiwix-js #1635]. It is parsed in a separate,
+            // inert document, so that nothing in it (e.g. an image) is loaded
+            var parsedSnippet = document.implementation.createHTMLDocument('').body;
             parsedSnippet.innerHTML = dirEntry.snippet;
             appendTruncatedNodes(parsedSnippet, preview, 80);
             preview.appendChild(document.createTextNode('...'));
