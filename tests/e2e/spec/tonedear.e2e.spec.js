@@ -168,28 +168,33 @@ function runTests (driver, modes, keepDriver) {
             });
 
             it('Verify Android and iOS store images in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
-                if (!serviceWorkerAPI && mode === 'jquery') {
+                if (mode === 'jquery') {
                     // Restricted mode test for data URIs
-                    const androidImage = await driver.findElement(By.css('img[alt="Get it on Google Play"]'));
-                    const iosImage = await driver.findElement(By.css('img[alt="Get the iOS app"]'));
+                    await driver.wait(until.elementLocated(By.id('articleContent')), 5000);
+                    await driver.switchTo().frame('articleContent');
+                    try {
+                        const androidImage = await driver.wait(until.elementLocated(By.css('img[alt="Get it on Google Play"]')), 10000);
+                        const iosImage = await driver.wait(until.elementLocated(By.css('img[alt="Get the iOS app"]')), 10000);
 
-                    // Verify src attribute has changed to a data URI
-                    const androidSrc = await androidImage.getAttribute('src');
-                    const iosSrc = await iosImage.getAttribute('src');
+                        // Wait until both images have been extracted as PNG data URIs and decoded
+                        await driver.wait(async function () {
+                            const androidSrc = await androidImage.getAttribute('src');
+                            const iosSrc = await iosImage.getAttribute('src');
+                            if (!androidSrc || !iosSrc) return false;
+                            if (!androidSrc.startsWith('data:image/png;base64,') || !iosSrc.startsWith('data:image/png;base64,')) return false;
+                            const androidLoaded = await driver.executeScript('return arguments[0].complete && arguments[0].naturalWidth > 0 && arguments[0].naturalHeight > 0;', androidImage);
+                            const iosLoaded = await driver.executeScript('return arguments[0].complete && arguments[0].naturalWidth > 0 && arguments[0].naturalHeight > 0;', iosImage);
+                            return androidLoaded && iosLoaded;
+                        }, 10000, 'Restricted mode store images did not load as data URIs');
 
-                    assert.ok(androidSrc.startsWith('data:image/png;base64,'), 'Android image src is a data URI');
-                    assert.ok(iosSrc.startsWith('data:image/png;base64,'), 'iOS image src is a data URI');
-
-                    // Compare the first 30 characters of data URIs
-                    const androidDataSnippet = androidSrc.substring(22, 52);
-                    const iosDataSnippet = iosSrc.substring(22, 52);
-
-                    // Expected snippet for comparison
-                    const expectedAndroidSnippet = 'iVBORw0KGgoAAAANSUhEUg';
-                    const expectedIosSnippet = 'iVBORw0KGgoAAAANSUhEUg';
-
-                    assert.strictEqual(androidDataSnippet, expectedAndroidSnippet, 'Android image data matches expected');
-                    assert.strictEqual(iosDataSnippet, expectedIosSnippet, 'iOS image data matches expected');
+                        const androidSrc = await androidImage.getAttribute('src');
+                        const iosSrc = await iosImage.getAttribute('src');
+                        const expectedPngHeader = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg';
+                        assert.ok(androidSrc.startsWith(expectedPngHeader), 'Android image src is a PNG data URI');
+                        assert.ok(iosSrc.startsWith(expectedPngHeader), 'iOS image src is a PNG data URI');
+                    } finally {
+                        await driver.switchTo().defaultContent();
+                    }
                 } else if (serviceWorkerAPI && mode === 'serviceworker') {
                     try {
                         // ServiceWorker mode test for image loading

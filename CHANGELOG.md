@@ -13,6 +13,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: The Table of Contents now closes when a new article loads, instead of staying open with the previous article's headings
 * FIX: Clicking an entry in the Table of Contents no longer adds an entry to the browser's history, so Back and Forward move by one article
 * FIX: Article titles that contain angle brackets (e.g. `<video>` in Stack Exchange archives) are now shown in full in the search results
+* FIX: Static Zimit2 archives now load stylesheets with query strings, redirected assets, and internal links properly in Restricted mode
 
 ### Interim update Kiwix JS v4.4.2
 
