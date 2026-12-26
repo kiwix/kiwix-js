@@ -1909,6 +1909,7 @@ function createArticleListLinks (entriesArray, length) {
         link.setAttribute('dirEntryId', encodeURIComponent(dirEntry.toStringId()));
         link.className = i === 0 ? 'list-group-item hover' : 'list-group-item';
         link.setAttribute('role', 'option');
+        link.setAttribute('dir', 'auto');
         var title = dirEntry.title || dirEntry.getTitleOrUrl();
         // Make title bold if entry has a snippet
         if (dirEntry.snippet) {
@@ -1954,6 +1955,8 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
+            // As an attribute: setting the dir property to 'auto' throws in IE11
+            preview.setAttribute('dir', 'auto');
             preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
             
             snippetHeader.appendChild(indicator);
@@ -1963,6 +1966,7 @@ function createSnippetElements(entriesArray, links, length) {
             var content = document.createElement('div');
             content.id = snippetId;
             content.className = 'snippet-content collapsed';
+            content.setAttribute('dir', 'auto');
             content.innerHTML = dirEntry.snippet;
             
             // Assemble and insert
