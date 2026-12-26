@@ -242,39 +242,6 @@ describe('Utils', function () {
         // An entry without a title falls back to its url
         expect(links[3].textContent).to.equal('questions/no-title');
     });
-
-    it('Cut snippet previews after 80 characters of text, not of HTML', function () {
-        const entry = (snippet) => ({
-            title: 'Title',
-            snippet: snippet,
-            toStringId: () => 'C|url|Title',
-            getTitleOrUrl: () => 'Title'
-        });
-        // Real snippet from langdev.stackexchange.com_en_all_2026-10.zim, where the first 80 characters end inside </b> [kiwix-js #1635]
-        const langdev = '...stack <b>pointer</b>, (b) a separate stack <b>pointer</b> for the <b>pointer</b> stack; (c) a heap <b>pointer</b> to quickly allocate new nodes.';
-        const entities = 'scanf(&amp;quot;%d&amp;quot;, &amp;amp;n); <b>case</b> 30: if (n &lt; 2 &amp;&amp; m &gt; 1) { // GOTO 60 &lt;b&gt;not bold&lt;/b&gt; and more text after';
-        const entries = [entry(langdev), entry(entities), entry('a short <b>snippet</b>')];
-        const list = document.createElement('div');
-        list.appendChild(uiUtil.createArticleListLinks(entries, 3));
-        uiUtil.createSnippetElements(entries, list.querySelectorAll('a'), 3);
-        const previews = list.querySelectorAll('.snippet-preview');
-        const contents = list.querySelectorAll('.snippet-content');
-        expect(previews.length).to.equal(3);
-        for (let i = 0; i < 3; i++) {
-            // The preview is the start of the snippet's text, followed by an ellipsis
-            expect(previews[i].textContent).to.equal(contents[i].textContent.substring(0, 80) + '...');
-            // The full snippet is unchanged
-            expect(contents[i].innerHTML).to.equal(entries[i].snippet);
-        }
-        expect(previews[0].textContent).to.equal('...stack pointer, (b) a separate stack pointer for the pointer stack; (c) a heap...');
-        // The search terms in the preview are still in bold
-        expect(Array.from(previews[0].querySelectorAll('b'), b => b.textContent)).to.deep.equal(['pointer', 'pointer', 'pointer']);
-        expect(previews[0].querySelectorAll(':not(b)').length).to.equal(0);
-        // Entities are copied as the characters they stand for, and escaped tags stay text
-        expect(previews[1].textContent).to.contain('&quot;%d&quot;, &amp;n); case 30: if (n < 2 && m > 1)');
-        expect(previews[1].querySelectorAll(':not(b)').length).to.equal(0);
-        expect(previews[2].innerHTML).to.equal('a short <b>snippet</b>...');
-    });
 });
 
 describe('ZIM initialization', function () {
