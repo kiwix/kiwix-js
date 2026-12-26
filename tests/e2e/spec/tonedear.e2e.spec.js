@@ -168,55 +168,12 @@ function runTests (driver, modes, keepDriver) {
             });
 
             it('Restore landing page state with browser history in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
+                // A retry would press Back again from the wrong page, so this test must not be retried
+                this.retries(0);
                 if (!serviceWorkerAPI && mode === 'serviceworker') {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
                     return;
                 }
-
-                if (mode === 'serviceworker') {
-                    await driver.executeScript(
-                        'window.landingPageNavigationDiagnostics = [];' +
-                        'navigator.serviceWorker.addEventListener("message", function (event) {' +
-                        'if (event.data && event.data.action === "askForContent") {' +
-                        'window.landingPageNavigationDiagnostics.push({' +
-                        'title: event.data.title,' +
-                        'requestDestination: event.data.requestDestination,' +
-                        'requestingFrameType: event.data.requestingFrameType' +
-                        '});' +
-                        '}' +
-                        '});'
-                    );
-                }
-
-                // Temporary diagnostic: history.length just before Back, so that we can tell whether Back navigated the top-level window
-                let historyLengthBeforeBack = null;
-                const waitWithNavigationDiagnostics = async function (condition, message) {
-                    try {
-                        return await driver.wait(condition, 5000, message);
-                    } catch (error) {
-                        const diagnostics = await driver.executeScript(
-                            'return window.landingPageNavigationDiagnostics || "Unavailable in the current page";'
-                        ).catch(function (diagnosticError) {
-                            return 'Unavailable: ' + diagnosticError.message;
-                        });
-                        const currentUrl = await driver.getCurrentUrl().catch(function (urlError) {
-                            return 'Unavailable: ' + urlError.message;
-                        });
-                        // If the marker set before Back is gone, the app window itself was reloaded or replaced
-                        const windowState = await driver.executeScript(
-                            'var iframeUrl; try { iframeUrl = document.getElementById("articleContent").contentWindow.location.href; }' +
-                            ' catch (e) { iframeUrl = "Unavailable: " + e.message; }' +
-                            'return { markerStillPresent: window.landingPageBackMarker === true, historyLength: history.length, iframeUrl: iframeUrl };'
-                        ).catch(function (stateError) {
-                            return 'Unavailable: ' + stateError.message;
-                        });
-                        error.message += '\nServiceWorker navigation diagnostics: ' + JSON.stringify(diagnostics) +
-                            '\nCurrent URL: ' + currentUrl +
-                            '\nhistory.length before Back: ' + historyLengthBeforeBack +
-                            '\nApp window state after Back: ' + JSON.stringify(windowState);
-                        throw error;
-                    }
-                };
 
                 // The flag is transient (true only while a landing page request is loading), so we record every time it is set
                 // to true rather than polling for it
@@ -229,15 +186,14 @@ function runTests (driver, modes, keepDriver) {
                 assert.strictEqual(await driver.executeScript('return params.isLandingPage;'), false);
                 // Use the app's own Back and Forward buttons (history.back() in the top-level window): in ServiceWorker mode only the iframe
                 // navigates, and WebDriver's navigate().back() waits for a top-level page load, which hangs in Firefox
-                historyLengthBeforeBack = await driver.executeScript('window.landingPageBackMarker = true; return history.length;');
                 await driver.findElement(By.id('btnBack')).click();
-                await waitWithNavigationDiagnostics(async function () {
+                await driver.wait(async function () {
                     return await driver.executeScript('return window.landingPageFlagSet;');
-                }, 'params.isLandingPage was not set when navigating back to the landing page');
+                }, 5000, 'params.isLandingPage was not set when navigating back to the landing page');
                 // Wait for the landing page to finish loading, which clears the flag
-                await waitWithNavigationDiagnostics(async function () {
+                await driver.wait(async function () {
                     return !(await driver.executeScript('return params.isLandingPage;'));
-                }, 'params.isLandingPage was not cleared after the landing page loaded');
+                }, 5000, 'params.isLandingPage was not cleared after the landing page loaded');
                 // Only an explicit request for Home shows the active content warning, not restoring the landing page from history. Any warning
                 // is shown before the load completes, so we check now: the test setup loads the archive twice, and in some browsers the second
                 // request for Home can arrive a few seconds later

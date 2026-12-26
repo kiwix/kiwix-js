@@ -116,6 +116,9 @@ appstate.landingPageRestored = false;
 // Number of landing page requests made so far, so that the completion of an earlier load cannot clear the flags of a later request
 appstate.landingPageRequests = 0;
 
+// True once the ServiceWorker has reported a request with the destination 'iframe', i.e. once we know this browser reports it for the app's iframe
+appstate.iframeDestinationReported = false;
+
 // Platform and API detection - performed once at startup to avoid repeated checks
 const isFirefoxOsDeviceStorageAvailable = navigator.getDeviceStorages && typeof navigator.getDeviceStorages === 'function';
 const isMobileDevice = /Android/i.test(navigator.userAgent) ||
@@ -3806,14 +3809,16 @@ function setLandingPageRequest (restored) {
 }
 
 /**
- * Marks a ServiceWorker request for the landing page as a landing page load, unless it is a document navigation requested by a non-top-level
- * client. Some browsers attribute an iframe history navigation to the app's top-level client, so those document requests must still be handled.
- * When the destination is unavailable, the request is not filtered by this check.
+ * Marks a ServiceWorker request for the landing page as a landing page load, unless it comes from another window or tab, which loads nothing
+ * into the app's iframe. Such a request has the destination 'document', but some browsers (e.g. Edge Legacy) also report 'document' for
+ * navigations in the app's iframe and never report 'iframe'. So we only treat 'document' as another window or tab once the browser has reported
+ * 'iframe' for a request, which happens when Home is first loaded in browsers that support it. Otherwise, the request is not filtered
  * @param {String} path The namespace and URL of the requested article
  * @param {Object} data The data of the ServiceWorker's message, including requestDestination
  */
 function flagLandingPageRequest (path, data) {
-    if (data.requestDestination === 'document' && data.requestingFrameType !== 'top-level') return;
+    if (data.requestDestination === 'iframe') appstate.iframeDestinationReported = true;
+    if (data.requestDestination === 'document' && appstate.iframeDestinationReported) return;
     if (isLandingPagePath(path)) setLandingPageRequest(true);
 }
 
