@@ -150,7 +150,7 @@
     border-top: 1px solid #dee2e6;
     max-height: 200px;
     overflow-y: auto;
-    transition: max-height 0.3s ease, opacity 0.3s ease;
+    transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0.3s ease;
 }
 
 .snippet-content.collapsed {
@@ -159,6 +159,7 @@
     padding-bottom: 0;
     opacity: 0;
     overflow: hidden;
+    visibility: hidden;
 }
 
 .snippet-content.collapsed {
