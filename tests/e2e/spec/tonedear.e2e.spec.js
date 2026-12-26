@@ -168,6 +168,7 @@ function runTests (driver, modes, keepDriver) {
             });
 
             it('Restore landing page state with browser history in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
+                this.retries(0); // Temporary: a retry would press Back again from wherever the last attempt ended
                 if (!serviceWorkerAPI && mode === 'serviceworker') {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
                     return;
