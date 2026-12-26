@@ -28,7 +28,10 @@
 
 // import styles from '../css/app.css' assert { type: "css" };
 // import bootstrap from '../css/bootstrap.min.css' assert { type: "css" };
-import '../../node_modules/@fortawesome/fontawesome-free/js/all.js';
+import { library as faLibrary, dom as faDom } from '../../node_modules/@fortawesome/fontawesome-svg-core/index.es.js';
+import {
+    faAdjust, faArrowLeft, faArrowRight, faArrowUp, faBars, faHome, faListAlt, faMoon, faRandom, faSearch, faSun, faSyncAlt
+} from '../../node_modules/@fortawesome/free-solid-svg-icons/index.es.js';
 import zimArchiveLoader from './lib/zimArchiveLoader.js';
 import uiUtil from './lib/uiUtil.js';
 import popovers from './lib/popovers.js';
@@ -37,6 +40,10 @@ import abstractFilesystemAccess from './lib/abstractFilesystemAccess.js';
 import translateUI from './lib/translateUI.js';
 import kiwixLibrary from './lib/kiwixLibrary.js';
 import util from './lib/util.js';
+
+// Only the icons used in the UI are bundled. To use a new icon, import it above and add it here
+faLibrary.add(faAdjust, faArrowLeft, faArrowRight, faArrowUp, faBars, faHome, faListAlt, faMoon, faRandom, faSearch, faSun, faSyncAlt);
+faDom.watch();
 
 if (params.abort) {
     // If the app was loaded only to pass a message from the remote code, then we exit immediately
