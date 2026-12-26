@@ -32,6 +32,16 @@ const regexpZimPath = /\.zim\w?\w?\/(.*)$/i;
 const regexpZIMUrlWithNamespace = /^[-ABCIJMUVWX]\//;
 
 /**
+ * Encodes each segment of a ZIM path but keeps the '/' separators, as app.js does for the article URL [kiwix-js #498].
+ * encodeURI would leave '?' and '#' as they are, so a title like 'What_Is_Love?' would lose its last character
+ * @param {String} zimPath The decoded ZIM path
+ * @returns {String} The encoded path
+ */
+function encodeZimPath (zimPath) {
+    return zimPath.replace(/[^/]+/g, encodeURIComponent);
+}
+
+/**
  * Parses a linked article in a loaded document in order to extract the first main paragraph (the 'lede') and first
  * main image (if any). This function currently only parses Wikimedia articles. It returns an HTML string, formatted
  * for display in a popover
@@ -173,7 +183,7 @@ function parseArticleContentForBalloon(htmlArticle, zimURL, articleDocument) {
     
     if (articleBody) {
         // Establish the popup balloon's base URL and the absolute path for calculating the ZIM URL of links and images
-        const balloonBaseURL = encodeURI(zimURL.replace(/[^/]+$/, ''));
+        const balloonBaseURL = encodeZimPath(zimURL.replace(/[^/]+$/, ''));
         const docUrl = new URL(articleDocument.location.href);
         const rootRelativePathPrefix = docUrl.pathname.replace(/([^.]\.zim\w?\w?\/).+$/i, '$1');
         
@@ -245,7 +255,7 @@ function fillBalloonString (paras, baseURL, pathPrefix) {
                 const href = link.getAttribute('href');
                 if (href && !/^#/.test(href)) {
                     const zimURL = uiUtil.deriveZimUrlFromRelativeUrl(href, baseURL);
-                    link.href = pathPrefix + encodeURI(zimURL);
+                    link.href = pathPrefix + encodeZimPath(zimURL);
                 }
             });
         }
@@ -278,7 +288,7 @@ function getImageHTMLFromNode (node, baseURL, pathPrefix) {
     if (firstImage) {
         // Calculate root relative URL of image
         const imageSrc = firstImage.getAttribute('src');
-        const imageZimURL = encodeURI(uiUtil.deriveZimUrlFromRelativeUrl(imageSrc, baseURL));
+        const imageZimURL = encodeZimPath(uiUtil.deriveZimUrlFromRelativeUrl(imageSrc, baseURL));
         firstImage.src = pathPrefix + imageZimURL;
         return firstImage.outerHTML;
     }
