@@ -116,6 +116,9 @@
     font-size: 0.9em;
     color: #6c757d;
     transition: background-color 0.2s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .snippet-header:hover,
