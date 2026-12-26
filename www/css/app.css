@@ -314,6 +314,48 @@ iframe._invert, iframe._mwInvert {
     color : red;
 }
 
+/* Archive details disclosure [kiwix-js #1619] */
+#archiveDetailsHeader {
+    cursor: pointer;
+    padding: 2px 0;
+}
+
+#archiveDetailsIndicator {
+    display: inline-block;
+    margin-right: 6px;
+    font-size: 0.8em;
+    transition: transform 0.2s ease;
+}
+
+#archiveDetailsHeader[aria-expanded="true"] #archiveDetailsIndicator {
+    transform: rotate(90deg);
+}
+
+#archiveDetailsContent {
+    padding-left: 1.25em;
+    max-height: 200px;
+    overflow-y: auto;
+    visibility: visible;
+    transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0s linear 0s;
+}
+
+/* visibility:hidden takes the collapsed details out of the accessibility tree, so screen readers
+   do not read them; the delay hides it only after the collapse transition has finished */
+#archiveDetailsContent.collapsed {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    opacity: 0;
+    overflow: hidden;
+    visibility: hidden;
+    transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0s linear 0.3s;
+}
+
+#archiveDetailsWarning {
+    font-style: italic;
+    font-weight: bold;
+}
+
 .loader {
     position: absolute;
     margin: 0 auto;

@@ -150,6 +150,7 @@ document.localeJson = {
       "api-searchprovider-label": "Search Provider:",
       "api-searchprovider-title": "Title",
       "api-searchprovider-titleonly": "Title only",
+      "api-zim-loaded-label": "ZIM loaded:",
       "dialog-allow-internetaccess-title": "Allow Internet access",
       "dialog-allow-internetaccess-message1": "<p>To enable the Service Worker, we",
       "dialog-allow-internetaccess-message2": "<p>We shall attempt to switch you to ServiceWorker mode (this is now the default).",
