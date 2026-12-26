@@ -236,7 +236,7 @@ async function selectFileFromPickerViaFileSystemApi () {
 /**
  * Gets the selected zim file from the IndexedDB
  * @param {string} selectedFilename The name of the file to get back from DB
- * @returns {Promise<Array<File>>} The selected File Object from cache
+ * @returns {Promise<Array<File>>} The selected files. Rejects if the selection is no longer in the directory.
  */
 function getSelectedZimFromCache (selectedFilename) {
     return new Promise((resolve, reject) => {
@@ -259,6 +259,8 @@ function getSelectedZimFromCache (selectedFilename) {
                         files.push(await entry.getFile());
                     }
                 }
+                // The dropdown may still list a file that was moved or renamed.
+                if (!files.length) return reject(new Error('Selected archive no longer found in the directory'));
                 resolve(files);
             } else {
                 const file = await fileOrDirHandle.getFile();

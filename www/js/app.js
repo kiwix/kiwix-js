@@ -1721,8 +1721,8 @@ function handleArchiveListChange () {
     // PATHWAY 2: File System Access API (modern)
     // Dropdown populated by abstractFilesystemAccess.updateZimDropdownOptions() with filenames
     if (params.isFileSystemApiSupported) {
-        settingsStore.setItem('previousZimFileName', selectedValue, Infinity);
         abstractFilesystemAccess.getSelectedZimFromCache(selectedValue).then(function (files) {
+            settingsStore.setItem('previousZimFileName', selectedValue, Infinity);
             setLocalArchiveFromFileList(files);
         }).catch(function (err) {
             console.error(err);
