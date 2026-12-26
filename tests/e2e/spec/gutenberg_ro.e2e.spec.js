@@ -487,10 +487,92 @@ function runTests (driver, modes, keepDriver) {
                     return downloadFileStatus;
                 }, 5000).catch(() => false);
                 assert.ok(downloadFileStatus);
+            });
 
-                // exit if every test and mode is completed
-                if (mode === modes[modes.length - 1] && !keepDriver) {
-                    await driver.quit();
+            it('Restores search results on first Back navigation', async function () {
+                try {
+                    await driver.switchTo().defaultContent();
+                    await driver.findElement(By.id('btnHome')).click();
+                    await driver.switchTo().frame('articleContent');
+                    await driver.wait(
+                        until.elementLocated(By.css('.main_title h1')), 10000,
+                        'Expected the Gutenberg home page before searching'
+                    );
+                    await driver.switchTo().defaultContent();
+
+                    const searchBox = await driver.wait(
+                        until.elementLocated(By.id('prefix')), 5000
+                    );
+                    const resultLocator = By.xpath('//*[@id="articleList"]/a');
+                    const resultsContainer = await driver.findElement(By.id('articleListWithHeader'));
+                    const btnBack = await driver.findElement(By.id('btnBack'));
+                    const btnForward = await driver.findElement(By.id('btnForward'));
+
+                    await searchBox.clear();
+                    await searchBox.sendKeys('Creierul');
+
+                    await driver.wait(async function () {
+                        const results = await driver.findElements(resultLocator);
+                        return results.length === 4;
+                    }, 10000, 'Expected four search results');
+
+                    const results = await driver.findElements(resultLocator);
+                    const selectedTitle = await results[0].getText();
+
+                    await results[0].click();
+
+                    await driver.wait(
+                        until.elementIsNotVisible(resultsContainer), 5000
+                    );
+
+                    await driver.switchTo().frame('articleContent');
+
+                    await driver.wait(async function () {
+                        const body = await driver.findElement(By.tagName('body')).getText();
+                        return /CREIERUL,\s*O ENIGMA DESCIFRATA/i.test(body);
+                    }, 10000, 'Expected the selected article to load');
+
+                    await driver.switchTo().defaultContent();
+
+                    // A single Back click should restore the search results.
+                    await btnBack.click();
+
+                    await driver.wait(
+                        until.elementIsVisible(resultsContainer), 5000,
+                        'Search results should reappear after one Back click'
+                    );
+
+                    await driver.wait(async function () {
+                        const restoredResults = await driver.findElements(resultLocator);
+                        return restoredResults.length === 4;
+                    }, 10000, 'Expected all four search results to be restored');
+
+                    assert.equal(await searchBox.getAttribute('value'), 'Creierul');
+
+                    const restoredResults = await driver.findElements(resultLocator);
+                    assert.equal(await restoredResults[0].getText(), selectedTitle);
+
+                    // Forward should reopen the article and hide the search results.
+                    await btnForward.click();
+
+                    await driver.wait(
+                        until.elementIsNotVisible(resultsContainer), 5000,
+                        'Search results should disappear on Forward navigation'
+                    );
+
+                    await driver.switchTo().frame('articleContent');
+
+                    await driver.wait(async function () {
+                        const body = await driver.findElement(By.tagName('body')).getText();
+                        return /CREIERUL,\s*O ENIGMA DESCIFRATA/i.test(body);
+                    }, 10000, 'Expected Forward to reopen the selected article');
+                } finally {
+                    await driver.switchTo().defaultContent();
+
+                    // Exit if every test and mode is completed.
+                    if (mode === modes[modes.length - 1] && !keepDriver) {
+                        await driver.quit();
+                    }
                 }
             });
         });

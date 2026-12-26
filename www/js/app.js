@@ -163,7 +163,9 @@ function resizeIFrame () {
             const headerHeight = parseFloat(headerStyles.height) + parseFloat(headerStyles.marginBottom);
             articleContainer.style.height = uiUtil.getArticleIframeHeight(window.innerHeight - headerHeight);
             // Hide the scrollbar of Configure / About
-            region.style.overflowY = 'hidden';
+            if (document.getElementById('articleListWithHeader').style.display === 'none') {
+                region.style.overflowY = 'hidden';
+            }
         }
     // IE cannot retrieve computed headerStyles till the next paint, so we wait a few ticks even if UI animations are disabled
     }, params.showUIAnimations ? 400 : 100);
@@ -1577,8 +1579,31 @@ if (storages !== null && storages.length > 0) {
     }
 }
 
+// Reset the results and cancel any pending callbacks when leaving a restored search.
+function clearRestoredSearch () {
+    if (!appstate.search.restoredDirEntryId) return;
+    appstate.search.status = 'cancelled';
+    appstate.search.prefix = '';
+    delete appstate.search.restoredDirEntryId;
+    prefixElement.value = '';
+    document.getElementById('articleListWithHeader').style.display = 'none';
+    region.style.height = 'auto';
+    region.style.overflowY = 'hidden';
+    uiUtil.spinnerDisplay(false);
+}
+
+// Restore the search without adding a new history entry.
+function restoreSearchFromHistory (state) {
+    prefixElement.value = state.titleSearch;
+    const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
+    region.style.height = window.innerHeight - footerHeight + 'px';
+    region.style.overflowY = 'auto';
+    searchDirEntriesFromPrefix(state.titleSearch, state.searchDirEntryId);
+}
+
 // Display the article when the user goes back in the browser history
 window.onpopstate = function (event) {
+    clearRestoredSearch();
     if (event.state) {
         var title = event.state.title;
         var titleSearch = event.state.titleSearch;
@@ -1595,6 +1620,8 @@ window.onpopstate = function (event) {
         }
         if (title && !(title === '')) {
             goToArticle(title);
+        } else if (titleSearch && event.state.searchDirEntryId) {
+            restoreSearchFromHistory(event.state);
         } else if (titleSearch && titleSearch !== '') {
             document.getElementById('prefix').value = titleSearch;
             if (titleSearch !== appstate.search.prefix) {
@@ -2294,8 +2321,9 @@ function onKeyUpPrefix () {
  * Search the index for DirEntries with title that start with the given prefix (implemented
  * with a binary search inside the index file)
  * @param {String} prefix The string that must appear at the start of any title searched for
+ * @param {String} [restoredDirEntryId] Selected result to bring into view after rendering
  */
-function searchDirEntriesFromPrefix (prefix) {
+function searchDirEntriesFromPrefix (prefix, restoredDirEntryId) {
     if (selectedArchive && selectedArchive.isReady()) {
         // Cancel the old search (zimArchive search object will receive this change)
         appstate.search.status = 'cancelled';
@@ -2304,6 +2332,7 @@ function searchDirEntriesFromPrefix (prefix) {
         // in memory {prefix: prefix, status: 'init', .....}, and pointing appstate.search to it; the old search object that was passed to selectedArchive
         // (zimArchive.js) continues to exist in the scope of the functions initiated by the previous search until all Promises have returned
         appstate.search = { prefix: prefix, status: 'init', type: '', size: params.maxSearchResultsSize };
+        if (restoredDirEntryId) appstate.search.restoredDirEntryId = restoredDirEntryId;
         var activeContent = document.getElementById('activeContent');
         if (activeContent) activeContent.style.display = 'none';
         selectedArchive.findDirEntriesWithPrefix(appstate.search, populateListOfArticles);
@@ -2372,6 +2401,17 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
 
     if (!stillSearching) uiUtil.spinnerDisplay(false);
     document.getElementById('articleListWithHeader').style.display = '';
+
+    // Restore the selected article's position once the search is complete.
+    if (!stillSearching && reportingSearch.restoredDirEntryId) {
+        for (var i = 0; i < articleLinks.length; i++) {
+            if (decodeURIComponent(articleLinks[i].getAttribute('dirEntryId')) ===
+                reportingSearch.restoredDirEntryId) {
+                articleLinks[i].scrollIntoView({ block: 'nearest' });
+                break;
+            }
+        }
+    }
 }
 
 /**
@@ -2381,6 +2421,19 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
  */
 function findDirEntryFromDirEntryIdAndLaunchArticleRead (dirEntryId) {
     if (selectedArchive && selectedArchive.isReady()) {
+        // The replay iframe can be recreated on navigation. Keep the selection in the parent search entry.
+        var searchState = window.history.state;
+        if (searchState && searchState.titleSearch) {
+            var updatedState = Object.assign({}, searchState, { searchDirEntryId: dirEntryId });
+            if (params.contentInjectionMode === 'serviceworker') {
+                var outerDoc = articleContainer.contentDocument;
+                var replayIframe = selectedArchive.zimType === 'zimit' && outerDoc && outerDoc.getElementById('replay_iframe');
+                var sourceFrame = replayIframe || articleContainer;
+                if (sourceFrame.contentDocument) updatedState.searchSourceURL = sourceFrame.contentWindow.location.href;
+            }
+            window.history.replaceState(updatedState, '');
+        }
+
         var dirEntry = selectedArchive.parseDirEntryId(dirEntryId);
         // Remove focus from search field to hide keyboard and to allow navigation keys to be used
         document.getElementById('articleContent').contentWindow.focus();
@@ -2669,6 +2722,14 @@ function articleLoadedSW (iframeArticleContent) {
             document.getElementById('articleListWithHeader').style.display = 'none';
             document.getElementById('prefix').value = '';
         };
+    }
+    // Back can navigate just the article iframe without firing popstate on the parent.
+    var searchState = window.history.state;
+    if (searchState && searchState.titleSearch && searchState.searchSourceURL &&
+        iframeWindow && searchState.searchSourceURL === iframeWindow.location.href) {
+        restoreSearchFromHistory(searchState);
+    } else {
+        clearRestoredSearch();
     }
     params.isLandingPage = false;
 };
