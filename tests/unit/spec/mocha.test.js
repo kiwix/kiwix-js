@@ -295,6 +295,190 @@ describe('ZIM initialization', function () {
         expect(localZimArchive.isReady()).to.be.true;
     });
 
+    it('Prevents retired archives from accessing the current libzim worker', async function () {
+    const originalWorker = globalThis.Worker;
+    const originalMode = params.libzimMode;
+    const ports = [];
+
+    globalThis.Worker = class {
+        postMessage (message, transfer) {
+            const port = transfer[0];
+            ports.push(port);
+
+            // Deliberately leave initialization pending
+            if (message.action !== 'init') {
+                port.postMessage({ results: [] });
+            }
+        }
+
+        terminate () {}
+    };
+
+    params.libzimMode = 'wasm';
+
+    const loadArchive = files => new Promise((resolve, reject) => {
+        new zimArchive.ZIMArchive(files, null, resolve, reject);
+    });
+
+    try {
+        const tonedear = await readFileAsBlob(
+            join(__dirname, '../../zims/tonedear/tonedear.com_en_2024-09.zim'),
+            'tonedear.com_en_2024-09.zim'
+        );
+
+        const gutenberg = await readFileAsBlob(
+            join(__dirname, '../../zims/gutenberg-ro/gutenberg_ro_all_2023-08.zim'),
+            'gutenberg_ro_all_2023-08.zim'
+        );
+
+        const oldArchive = await loadArchive([tonedear]);
+        const currentArchive = await loadArchive([gutenberg]);
+
+        expect(params.searchProvider).to.equal('title');
+
+        const outcome = await oldArchive.callLibzimWorker({
+            action: 'search',
+            text: 'chord'
+        }).then(
+            () => 'resolved',
+            error => error.name
+        );
+
+        expect(outcome).to.equal('AbortError');
+
+        const response = await currentArchive.callLibzimWorker({
+            action: 'search',
+            text: 'test'
+        });
+
+        expect(response.results).to.deep.equal([]);
+
+        await loadArchive(zimArchiveFiles);
+
+        expect(params.searchProvider).to.equal('title: no_fulltext');
+    } finally {
+        ports.forEach(port => port.close());
+        globalThis.Worker = originalWorker;
+        params.libzimMode = originalMode;
+    }
+    });
+
+    it('Settles pending libzim requests when switching archives', async function () {
+    const originalWorker = globalThis.Worker;
+    const originalMode = params.libzimMode;
+    const ports = [];
+
+    globalThis.Worker = class {
+        postMessage (message, transfer) {
+            const port = transfer[0];
+            ports.push(port);
+
+            if (message.action === 'init') {
+                port.postMessage({});
+            }
+            // Deliberately leave search requests pending
+        }
+
+        terminate () {}
+    };
+
+    params.libzimMode = 'wasm';
+
+    const loadArchive = files => new Promise((resolve, reject) => {
+        new zimArchive.ZIMArchive(files, null, resolve, reject);
+    });
+
+    try {
+        const tonedear = await readFileAsBlob(
+            join(__dirname, '../../zims/tonedear/tonedear.com_en_2024-09.zim'),
+            'tonedear.com_en_2024-09.zim'
+        );
+
+        const archive = await loadArchive([tonedear]);
+
+        const pendingRequest = archive.callLibzimWorker({
+            action: 'search',
+            text: 'chord',
+            numResults: 5
+        }).then(
+            () => 'resolved',
+            error => error.name
+        );
+
+        await loadArchive(zimArchiveFiles);
+
+        const outcome = await Promise.race([
+            pendingRequest,
+            new Promise(resolve => {
+                setTimeout(() => resolve('pending'), 100);
+            })
+        ]);
+
+        expect(outcome).to.equal('AbortError');
+    } finally {
+        ports.forEach(port => port.close());
+        globalThis.Worker = originalWorker;
+        params.libzimMode = originalMode;
+    }
+    });
+
+    it('Releases previous libzim workers when switching archives', async function () {
+    const originalWorker = globalThis.Worker;
+    const originalMode = params.libzimMode;
+    const workers = new Set();
+
+    globalThis.Worker = class {
+        constructor () {
+            workers.add(this);
+        }
+
+        terminate () {
+            workers.delete(this);
+        }
+    };
+
+    const workerCall = sinon.stub(
+        zimArchive.ZIMArchive.prototype,
+        'callLibzimWorker'
+    ).resolves({});
+
+    params.libzimMode = 'wasm';
+
+    const loadArchive = files => new Promise((resolve, reject) => {
+        new zimArchive.ZIMArchive(files, null, resolve, reject);
+    });
+
+    try {
+        const tonedear = await readFileAsBlob(
+            join(__dirname, '../../zims/tonedear/tonedear.com_en_2024-09.zim'),
+            'tonedear.com_en_2024-09.zim'
+        );
+
+        const gutenberg = await readFileAsBlob(
+            join(__dirname, '../../zims/gutenberg-ro/gutenberg_ro_all_2023-08.zim'),
+            'gutenberg_ro_all_2023-08.zim'
+        );
+
+        await loadArchive([tonedear]);
+        const initialCount = workers.size;
+
+        await loadArchive([gutenberg]);
+        const switchedCount = workers.size;
+
+        await loadArchive(zimArchiveFiles);
+        const unindexedCount = workers.size;
+
+        expect([
+            initialCount,
+            switchedCount,
+            unindexedCount
+        ]).to.deep.equal([1, 1, 0]);
+    } finally {
+        workerCall.restore();
+        globalThis.Worker = originalWorker;
+        params.libzimMode = originalMode;
+    }
+    });
     it('_readSplitSlice returns a Uint8Array on empty and non-empty slices', async function () {
         const emptySlice = await localZimArchive.file._readSplitSlice(0, 0);
         expect(emptySlice).to.be.instanceOf(Uint8Array);
