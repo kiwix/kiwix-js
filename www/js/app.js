@@ -145,7 +145,6 @@ function resizeIFrame () {
     const libraryContent = document.getElementById('libraryContent');
     const liHomeNav = document.getElementById('liHomeNav');
     const nestedFrame = libraryContent.contentWindow.document.getElementById('libraryIframe');
-    // There is a race condition with the slide animations, so we have to wait more than 300ms
     setTimeout(function () {
         uiUtil.showSlidingUIElements();
         if (library.style.display !== 'none') {
@@ -164,9 +163,10 @@ function resizeIFrame () {
             articleContainer.style.height = uiUtil.getArticleIframeHeight(window.innerHeight - headerHeight);
             // Hide the scrollbar of Configure / About
             region.style.overflowY = 'hidden';
+            region.scrollTop = 0;
         }
-    // IE cannot retrieve computed headerStyles till the next paint, so we wait a few ticks even if UI animations are disabled
-    }, params.showUIAnimations ? 400 : 100);
+    // Wait for the next paint so IE can read the computed header styles.
+    }, 100);
 
     // Get the contentWindow of the iframe to operate on
     var thisArticleWindow = articleWindow;
@@ -438,7 +438,7 @@ document.getElementById('btnHome').addEventListener('click', function (event) {
     document.getElementById('liAboutNav').setAttribute('class', '');
     uiUtil.toggleNavbar(false);
     // Show the selected content in the page
-    uiUtil.tabTransitionToSection('home', params.showUIAnimations);
+    uiUtil.tabTransitionToSection('home');
 
     // Give the focus to the search field, and clean up the page contents
     document.getElementById('prefix').value = '';
@@ -457,8 +457,7 @@ document.getElementById('btnHome').addEventListener('click', function (event) {
         document.getElementById('welcomeText').style.display = 'none';
         goToMainArticle();
     }
-    // Use a timeout of 400ms because uiUtil.applyAnimationToSection uses a timeout of 300ms
-    setTimeout(resizeIFrame, 400);
+    resizeIFrame();
 });
 
 document.getElementById('btnConfigure').addEventListener('click', function (event) {
@@ -472,12 +471,11 @@ document.getElementById('btnConfigure').addEventListener('click', function (even
         document.getElementById('liAboutNav').setAttribute('class', '');
         uiUtil.toggleNavbar(false);
         // Show the selected content in the page
-        uiUtil.tabTransitionToSection('config', params.showUIAnimations);
+        uiUtil.tabTransitionToSection('config');
         refreshAPIStatus();
         refreshCacheStatus();
         uiUtil.checkUpdateStatus(appstate);
-        // Use a timeout of 400ms because uiUtil.applyAnimationToSection uses a timeout of 300ms
-        setTimeout(resizeIFrame, 400);
+        resizeIFrame();
     }
 });
 document.getElementById('btnAbout').addEventListener('click', function (event) {
@@ -491,9 +489,8 @@ document.getElementById('btnAbout').addEventListener('click', function (event) {
         document.getElementById('liAboutNav').setAttribute('class', 'active');
         uiUtil.toggleNavbar(false);
         // Show the selected content in the page
-        uiUtil.tabTransitionToSection('about', params.showUIAnimations);
-        // Use a timeout of 400ms because uiUtil.applyAnimationToSection uses a timeout of 300ms
-        setTimeout(resizeIFrame, 400);
+        uiUtil.tabTransitionToSection('about');
+        resizeIFrame();
     }
 });
 document.querySelectorAll('input[name="contentInjectionMode"][type="radio"]').forEach(function (element) {
@@ -619,12 +616,6 @@ document.getElementById('slideAwayCheck').addEventListener('change', function (e
     // This has methods to add or remove the event listeners needed
     resizeIFrame();
 });
-document.querySelectorAll('input[type="checkbox"][name=showUIAnimations]').forEach(function (element) {
-    element.addEventListener('change', function () {
-        params.showUIAnimations = !!this.checked;
-        settingsStore.setItem('showUIAnimations', params.showUIAnimations, Infinity);
-    })
-});
 document.getElementById('useHomeKeyToFocusSearchBarCheck').addEventListener('change', function (e) {
     params.useHomeKeyToFocusSearchBar = e.target.checked;
     settingsStore.setItem('useHomeKeyToFocusSearchBar', params.useHomeKeyToFocusSearchBar, Infinity);
@@ -744,14 +735,10 @@ document.querySelectorAll('.aboutLinks').forEach(function (link) {
     link.addEventListener('click', function () {
         var anchor = link.getAttribute('href');
         document.getElementById('btnAbout').click();
-        // We have to use a timeout or the scroll is cancelled by the slide transtion animation
-        // @TODO This is a workaround. The regression should be fixed as it affects the Active content warning
-        // links as well.
-        setTimeout(function () {
-            document.querySelector(anchor).scrollIntoView();
-        }, 600);
+        document.querySelector(anchor).scrollIntoView();
     });
 });
+
 // Do update checks 7s after startup
 setTimeout(function () {
     console.log('Checking for updates to the PWA...');
@@ -1227,7 +1214,6 @@ function setContentInjectionMode (value) {
                 settingsStore.setItem('allowInternetAccess', false, Infinity);
                 var uriParams = '?allowInternetAccess=false&contentInjectionMode=jquery&hideActiveContentWarning=false';
                 uriParams += '&appTheme=' + params.appTheme;
-                uriParams += '&showUIAnimations=' + params.showUIAnimations;
                 window.location.href = params.referrerExtensionURL + '/www/index.html' + uriParams;
                 console.log('Beam me down, Scotty!');
             };
@@ -1442,7 +1428,6 @@ function launchBrowserExtensionServiceWorker () {
         if (!PWASuccessfullyLaunched || !allowInternetAccess) {
             // Add any further params that should only be passed when the user is intentionally switching to SW mode
             uriParams += '&appTheme=' + params.appTheme;
-            uriParams += '&showUIAnimations=' + params.showUIAnimations;
         }
         settingsStore.setItem('contentInjectionMode', 'serviceworker', Infinity);
         // This is needed so that we get passthrough on subsequent launches
@@ -2117,7 +2102,7 @@ const btnLibrary = document.getElementById('btnLibrary');
 btnLibrary.addEventListener('click', function () {
     const libraryContent = document.getElementById('libraryContent');
     const libraryIframe = libraryContent.contentWindow.document.getElementById('libraryIframe');
-    uiUtil.tabTransitionToSection('library', params.showUIAnimations);
+    uiUtil.tabTransitionToSection('library');
     resizeIFrame();
     kiwixLibrary.loadLibrary(libraryIframe);
 });

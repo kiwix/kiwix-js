@@ -49,8 +49,6 @@ document.localeJson = {
       "configure-display-panel-header": "Opciones de página",
       "configure-display-slideaway": "<strong>Ocultar encabezado y pie de página al desplazarse o deslizar hacia abajo</strong> (desplácese hacia arriba para mostrarlos de nuevo)",
       "configure-display-slideaway-tip": "El encabezado y el pie de página se ocultarán al desplazarse o (en páginas fijas, deslizar) hacia abajo al menos 50 píxeles, y volverán a aparecer al desplazarse hacia arriba. En las páginas fijas, también puede usar Ctrl/Command + FlechaArriba o FlechaAbajo. La opción está activada por defecto.",
-      "configure-display-uianimations": "Animar transición entre páginas de la aplicación",
-      "configure-display-uianimations-tip": "La animación está activada por defecto y puede ser desactivada desmarcando esta opción.",
       "configure-display-homekeyfocus": "<strong>La tecla y la pestaña Inicio enfocan la barra de búsqueda</strong> (puede tener efectos secundarios en archivos que manejen la tecla Inicio)",
       "configure-display-homekeyfocus-tip": "Enfoca automáticamente la barra de búsqueda al pulsar la tecla Inicio, y también al hacer clic o tocar en la pestaña Inicio. Habilita acceso rápido a la búsqueda con el teclado, sin importar en qué parte del artículo esté.",
       "configure-display-openexternallinks": "<strong>Abrir enlaces externos en nuevas pestañas</strong>. Si desactiva esto, se puede romper la interfaz de kiwix-js en algunos casos específicos",

@@ -49,8 +49,6 @@ document.localeJson = {
       "configure-display-panel-header": "Options de l'affichage",
       "configure-display-slideaway": "<strong>Masquer l'en-tête et le pied de page lors du défilement ou du balayage vers le bas</strong> (défilez légèrement vers le haut pour les afficher à nouveau)",
       "configure-display-slideaway-tip": "L'en-tête et le pied de page disparaîtront lors du défilement ou du balayage vers le bas d'au moins 50 pixels, et réapparaîtront lorsque vous remonterez. Sur les pages fixes, vous pouvez également utiliser Ctrl/Command + Flèche haut ou bas. L'option est maintenant activée par défaut.",
-      "configure-display-uianimations": "Animer la transition entre les pages de l'application",
-      "configure-display-uianimations-tip": "L'animation est activée par défaut et peut être désactivée en décochant cette option.",
       "configure-display-homekeyfocus": "<strong>La touche et l'onglet Accueil mettent le focus sur la barre de recherche</strong> (peut avoir des effets secondaires chez les fichiers qui gèrent la touche Accueil)",
       "configure-display-homekeyfocus-tip": "La barre de recherche se focalise automatiquement lorsque vous appuyez sur la touche Accueil, ainsi que lorsque vous cliquez ou tapez sur l'onglet Accueil. Active l'accès rapide à la recherche par clavier, quel que soit l'endroit où vous vous trouvez dans l'article.",
       "configure-display-openexternallinks": "<strong>Ouvrir les liens externes dans de nouveaux onglets</strong>. Si vous désactivez cette option, l'interface de kiwix-js peut être cassée dans certains cas spécifiques",

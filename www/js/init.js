@@ -38,7 +38,6 @@
  * @property {boolean} hideActiveContentWarning - A boolean indicating whether to hide the active content warning.
  * @property {boolean} hideExternalLinkWarning - A boolean indicating whether to hide the external link warning.
  * @property {boolean} slideAway - A boolean indicating whether to slide away the header and footer when scrolling.
- * @property {boolean} showUIAnimations - A boolean indicating whether to show UI animations.
  * @property {number} maxSearchResultsSize - The maximum number of article titles to return.
  * @property {boolean} assetsCache - A boolean indicating whether to cache assets.
  * @property {boolean} appCache - A boolean indicating whether to cache the PWA's code.
@@ -102,7 +101,6 @@ params['hideActiveContentWarning'] = getSetting('hideActiveContentWarning') === 
 params['hideExternalLinkWarning'] = getSetting('hideExternalLinkWarning') === true;
 // A parameter to determine whether to slide away the header and footer when scrolling (defaults to true except on Firefox OS devices which may be buggy with this setting)
 params['slideAway'] = getSetting('slideAway') === false ? false : typeof navigator.getDeviceStorages !== 'function';
-params['showUIAnimations'] = getSetting('showUIAnimations') === true;
 // Maximum number of article titles to return (range is 5 - 50, default 25)
 params['maxSearchResultsSize'] = getSetting('maxSearchResultsSize') || 25;
 // Turns caching of assets on or off and deletes the cache (it defaults to true unless explicitly turned off in UI)
@@ -183,7 +181,7 @@ params['articleZoom'] = /^(?:75|90|110|125|150|175|200)$/.test(getSetting('artic
  * @type {Array<String>}
  */
 var persistableParams = ['allowInternetAccess', 'contentInjectionMode', 'defaultModeChangeAlertDisplayed',
-    'hideActiveContentWarning', 'appTheme', 'showUIAnimations', 'overrideBrowserLanguage', 'appCache', 'assetsCache'];
+    'hideActiveContentWarning', 'appTheme', 'overrideBrowserLanguage', 'appCache', 'assetsCache'];
 
 /**
  * Parameters that are refused from the querystring on every origin, including a development one. A stored
@@ -318,7 +316,6 @@ document.getElementById('hideActiveContentWarningCheck').checked = params.hideAc
 document.getElementById('hideExternalLinkWarningCheck').checked = params.hideExternalLinkWarning;
 document.getElementById('disableDragAndDropCheck').checked = params.disableDragAndDrop;
 document.getElementById('slideAwayCheck').checked = params.slideAway;
-document.getElementById('showUIAnimationsCheck').checked = params.showUIAnimations;
 document.getElementById('titleSearchRange').value = params.maxSearchResultsSize;
 document.getElementById('titleSearchRangeVal').textContent = params.maxSearchResultsSize;
 document.getElementById('appThemeSelect').value = params.appTheme;
