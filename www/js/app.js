@@ -3167,6 +3167,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
     htmlArticle = htmlArticle.replace(/(<head\b[^>]*>)\s*/, '$1\n    <meta http-equiv="Content-Security-Policy" content="' + csp + '"></meta>\n    ');
 
     // Transform as many Zimit-style URLs as possible to their ZIM equivalents
+    var zimit2Roots = selectedArchive.zimType === 'zimit2' ? uiUtil.getZimit2Roots(dirEntry) : null;
     if (selectedArchive.zimType === 'zimit') {
         var rootDirectory = dirEntry.url === dirEntry.url.replace(/^((?:A\/)?[^/]+\/?).*/, '$1');
         // Try to get the Zimit prefix from any canonical URL in the article
@@ -3205,6 +3206,16 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
             match = match.replace(/srcset/i, 'data-kiwixsrcset');
             return match;
         });
+    } else if (zimit2Roots) {
+        // Rewrite any unrewritten same-domain http(s) asset URLs on img/track and stylesheet/icon link tags
+        // to root-relative paths so regexpTagsWithZimUrl converts them into data-kiwixurl attributes below
+        var escapedZimit2Domain = zimit2Roots.domain.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        var regexpZimit2SameOriginAsset = new RegExp(
+            '(<(?:(?:img|track)\\b|link\\b(?=[^>]*\\brel\\s*=\\s*["\'][^"\']*(?:stylesheet|icon)))[^>]*?\\s(?:src|href)\\s*=\\s*["\'])https?:\\/\\/' +
+            escapedZimit2Domain + '(?=\\/)',
+            'ig'
+        );
+        htmlArticle = htmlArticle.replace(regexpZimit2SameOriginAsset, '$1');
     }
 
     // Replaces ZIM-style URLs of img, script, link and media tags with a data-kiwixurl to prevent 404 errors [kiwix-js #272 #376]
@@ -3218,11 +3229,16 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         if (/data:image/i.test(relAssetUrl)) return match;
         // We need to save the query string if any for Zimit-style archives
         querystring = querystring || '';
-        if (/zimit/.test(params.zimType)) {
+        if (params.zimType === 'zimit') {
             assetZIMUrlEnc = relAssetUrl.replace(indexRoot, '');
             assetZIMUrlEnc = assetZIMUrlEnc + querystring;
-        }
-        if (params.zimType !== 'zimit') {
+        } else if (params.zimType === 'zimit2') {
+            // Zimit2 archives use decoded OpenZIM paths while preserving query strings, and may include
+            // root-relative (/...) or protocol-relative (//...) asset references [kiwix-js #1476]
+            assetZIMUrlEnc = relAssetUrl.indexOf(indexRoot) === 0
+                ? relAssetUrl.replace(indexRoot, '') + querystring
+                : encodeURI(uiUtil.resolveZimit2Url(relAssetUrl, appstate.baseUrl, dirEntry, querystring));
+        } else {
             // DEV: Note that deriveZimUrlFromRelativeUrl produces a *decoded* URL (and incidentally would remove any URI component
             // if we had captured it). We therefore re-encode the URI with encodeURI (which does not encode forward slashes) instead
             // of encodeURIComponent.
@@ -3365,6 +3381,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 anchor.setAttribute('href', '#' + anchorTarget[1]);
                 return;
             }
+            var isSameDomainZimit2 = false;
             if ((anchor.protocol !== currentProtocol ||
               anchor.host !== currentHost) && params.openExternalLinksInNewTabs) {
                 var newHref = href;
@@ -3372,17 +3389,21 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                     // We need to check that the link isn't from a domain contained in the Zimit archive
                     var zimitDomain = selectedArchive.zimitPrefix.replace(/^\w\/([^/]+).*/, '$1');
                     newHref = href.replace(anchor.protocol + '//' + zimitDomain + '/', '');
+                } else if (zimit2Roots && /^https?:$/i.test(anchor.protocol) && anchor.hostname === zimit2Roots.domain) {
+                    isSameDomainZimit2 = true;
                 }
-                if (newHref === href) {
-                    // It's an external URL : we should open it in a new tab
-                    anchor.addEventListener('click', function (event) {
-                        // Find the closest enclosing A tag
-                        var clickedAnchor = uiUtil.closestAnchorEnclosingElement(event.target);
-                        uiUtil.warnAndOpenExternalLinkInNewTab(event, clickedAnchor);
-                    });
-                    return;
-                } else {
-                    href = dirEntry.namespace + '/' + selectedArchive.zimitPrefix + newHref;
+                if (!isSameDomainZimit2) {
+                    if (newHref === href) {
+                        // It's an external URL : we should open it in a new tab
+                        anchor.addEventListener('click', function (event) {
+                            // Find the closest enclosing A tag
+                            var clickedAnchor = uiUtil.closestAnchorEnclosingElement(event.target);
+                            uiUtil.warnAndOpenExternalLinkInNewTab(event, clickedAnchor);
+                        });
+                        return;
+                    } else {
+                        href = dirEntry.namespace + '/' + selectedArchive.zimitPrefix + newHref;
+                    }
                 }
             }
             // It's a link to an article or file in the ZIM
@@ -3416,15 +3437,15 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 // var zimUrlFullEncoding;
                 // Some URLs are incorrectly given with spaces at the beginning and end, so we remove these
                 zimUrl = zimUrl.replace(/^\s+|\s+$/g, '');
-                if (/zimit/.test(params.zimType)) {
-                    // Deal with root-relative URLs in zimit ZIMs
+                if (params.zimType === 'zimit') {
+                    // Deal with root-relative URLs in zimit classic ZIMs
                     if (!zimUrl.indexOf(indexRoot)) { // If begins with indexRoot
                         zimUrl = zimUrl.replace(indexRoot, '').replace('#' + anchorParameter, '');
                     } else if (!zimUrl.indexOf(zimRoot)) { // If begins with zimRoot
                         zimUrl = zimUrl.replace(zimRoot, '').replace('#' + anchorParameter, '');
                     } else if (/^\//.test(zimUrl)) {
                         zimUrl = zimUrl.replace(/^\//, selectedArchive.zimitPseudoContentNamespace + selectedArchive.zimitPrefix.replace(/^A\//, ''));
-                    } else if (!~zimUrl.indexOf(selectedArchive.zimitPseudoContentNamespace)) { // Doesn't begin with pseudoContentNamespace
+                    } else if (zimUrl.indexOf(selectedArchive.zimitPseudoContentNamespace) !== 0) { // Doesn't begin with pseudoContentNamespace
                         // Zimit ZIMs store URLs percent-encoded and with querystring and
                         // deriveZimUrlFromRelativeUrls strips any querystring and decodes
                         var zimUrlToTransform = zimUrl;
@@ -3433,6 +3454,32 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                         // zimUrlFullEncoding = encodeURI(uiUtil.deriveZimUrlFromRelativeUrl(zimUrlToTransform, appstate.baseUrl) +
                         //     href.replace(uriComponent, '').replace('#' + anchorParameter, ''));
                     }
+                } else if (params.zimType === 'zimit2') {
+                    // Zimit2 archives store decoded OpenZIM paths while preserving query strings [kiwix-js #1476]
+                    if (!zimUrl.indexOf(indexRoot)) {
+                        zimUrl = zimUrl.replace(indexRoot, '').replace('#' + anchorParameter, '');
+                        try { zimUrl = decodeURIComponent(zimUrl); } catch { /* ignore malformed percent-encoding */ }
+                    } else if (!zimUrl.indexOf(zimRoot)) {
+                        zimUrl = zimUrl.replace(zimRoot, '').replace('#' + anchorParameter, '');
+                        try { zimUrl = decodeURIComponent(zimUrl); } catch { /* ignore malformed percent-encoding */ }
+                    } else {
+                        zimUrl = uiUtil.resolveZimit2Url(zimUrl, appstate.baseUrl, dirEntry);
+                    }
+                    if (isSameDomainZimit2) {
+                        var clickedAnchor = uiUtil.closestAnchorEnclosingElement(e.target);
+                        selectedArchive.getDirEntryByPath(zimUrl).then(function (targetEntry) {
+                            if (targetEntry) {
+                                goToArticle(zimUrl, downloadAttrValue, contentType);
+                            } else {
+                                anchor.articleisloading = false;
+                                uiUtil.warnAndOpenExternalLinkInNewTab(null, clickedAnchor);
+                            }
+                        }).catch(function () {
+                            anchor.articleisloading = false;
+                            uiUtil.warnAndOpenExternalLinkInNewTab(null, clickedAnchor);
+                        });
+                        return;
+                    }
                 } else {
                     // It's a relative URL, so we need to calculate the full ZIM URL
                     zimUrl = uiUtil.deriveZimUrlFromRelativeUrl(uriComponent, appstate.baseUrl);
@@ -3440,6 +3487,16 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 goToArticle(zimUrl, downloadAttrValue, contentType);
                 // DEV: There is no need to remove the anchor.articleisloading flag because we do not open new tabs for ZIM URLs in Restricted Mode
                 // so the anchor will be erased form the DOM when the new article is loaded
+            });
+        });
+    }
+
+    function resolveAssetRedirect (entry, hops) {
+        hops = hops || 0;
+        if (!entry || !entry.isRedirect() || hops >= 5) return Promise.resolve(entry);
+        return new Promise(function (resolve) {
+            selectedArchive.resolveRedirect(entry, function (target) {
+                resolve(resolveAssetRedirect(target, hops + 1));
             });
         });
     }
@@ -3474,46 +3531,55 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 return;
             }
             var url = decodeURIComponent(imageUrl);
-            selectedArchive.getDirEntryByPath(url).then(function (dirEntry) {
-                selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
-                    var mimetype = dirEntry.getMimetype();
+            selectedArchive.getDirEntryByPath(url).then(resolveAssetRedirect).then(function (imgEntry) {
+                if (!imgEntry) throw new Error('DirEntry ' + typeof imgEntry);
+                selectedArchive.readBinaryFile(imgEntry, function (fileDirEntry, content) {
+                    var mimetype = imgEntry.getMimetype();
                     uiUtil.feedNodeWithDataURI(image, 'src', content, mimetype, function () {
-                        images.busy = false;
                         if (srcsetArr.length) {
                             // We need to process each image in the srcset
                             // Empty or make a new srcset
                             image.srcset = '';
-                            var srcsetCount = srcsetArr.length;
+                            var srcsetRemaining = srcsetArr.length;
+                            var finishSrcsetEntry = function () {
+                                srcsetRemaining--;
+                                if (srcsetRemaining === 0) {
+                                    images.busy = false;
+                                    extractImage();
+                                }
+                            };
                             srcsetArr.forEach(function (imgAndResolutionUrl) {
-                                srcsetCount--;
-                                images.busy = true;
-                                // Get the url and the resolution from the srcset entry
-                                var urlMatch = imgAndResolutionUrl.match(/^\s*([^\s]+)\s+([0-9.]+\w+)\s*$/);
-                                var url = urlMatch ? urlMatch[1] : '';
-                                var resolution = urlMatch ? urlMatch[2] : '';
-                                selectedArchive.getDirEntryByPath(url).then(function (srcEntry) {
+                                // Get the url and optional resolution/width descriptor from the srcset entry
+                                var urlMatch = imgAndResolutionUrl.match(/^\s*([^\s]+)(?:\s+([0-9.]+\w+))?\s*$/);
+                                var srcsetUrl = urlMatch ? urlMatch[1] : '';
+                                var resolution = urlMatch && urlMatch[2] ? urlMatch[2] : '';
+                                if (!srcsetUrl) {
+                                    finishSrcsetEntry();
+                                    return;
+                                }
+                                if (selectedArchive.zimType === 'zimit2') {
+                                    srcsetUrl = uiUtil.resolveZimit2Url(srcsetUrl, appstate.baseUrl, dirEntry);
+                                }
+                                selectedArchive.getDirEntryByPath(srcsetUrl).then(resolveAssetRedirect).then(function (srcEntry) {
+                                    if (!srcEntry) throw new Error('DirEntry ' + typeof srcEntry);
                                     selectedArchive.readBinaryFile(srcEntry, function (fileDirEntry, content) {
                                         var mimetype = srcEntry.getMimetype();
                                         uiUtil.getDataUriFromUint8Array(content, mimetype).then(function (dataUri) {
                                             // Add the dataUri to the srcset
-                                            image.srcset += (image.srcset ? ', ' : '') + dataUri + ' ' + resolution;
-                                            images.busy = false;
-                                            if (srcsetCount === 0) {
-                                                extractImage();
-                                            }
+                                            image.srcset += (image.srcset ? ', ' : '') + dataUri + (resolution ? ' ' + resolution : '');
+                                            finishSrcsetEntry();
                                         }).catch(function (e) {
-                                            console.error('Could not get dataUri for image:' + url, e);
-                                            images.busy = false;
-                                            if (srcsetCount === 0) extractImage();
+                                            console.error('Could not get dataUri for image:' + srcsetUrl, e);
+                                            finishSrcsetEntry();
                                         });
                                     });
                                 }).catch(function (e) {
-                                    console.error('Could not find DirEntry for image:' + url, e);
-                                    images.busy = false;
-                                    if (srcsetCount === 0) extractImage();
+                                    console.error('Could not find DirEntry for image:' + srcsetUrl, e);
+                                    finishSrcsetEntry();
                                 });
                             });
                         } else {
+                            images.busy = false;
                             extractImage();
                         }
                     });
@@ -3549,9 +3615,11 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         var cssCount = 0;
         var cssFulfilled = 0;
         Array.prototype.slice.call(iframe.querySelectorAll('link[data-kiwixurl]')).forEach(function (link) {
+            // Only extract stylesheets and icons; skip navigation/metadata links (canonical, next, prev, preload, alternate, etc.)
+            if (!/(?:stylesheet|icon)/i.test(link.rel) && !/text\/css/i.test(link.type)) return;
             cssCount++;
             var linkUrl = link.getAttribute('data-kiwixurl');
-            var url = decodeURIComponent(selectedArchive.zimType === 'zimit' ? linkUrl : uiUtil.removeUrlParameters(linkUrl));
+            var url = decodeURIComponent(/zimit/.test(selectedArchive.zimType) ? linkUrl : uiUtil.removeUrlParameters(linkUrl));
             if (selectedArchive.cssCache.has(url)) {
                 var nodeContent = selectedArchive.cssCache.get(url);
                 if (/stylesheet/i.test(link.rel)) uiUtil.replaceCSSLinkWithInlineCSS(link, nodeContent);
@@ -3559,16 +3627,19 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 cssFulfilled++;
             } else {
                 if (params.assetsCache) document.getElementById('cachingAssets').style.display = '';
-                selectedArchive.getDirEntryByPath(url).then(function (dirEntry) {
-                    if (!dirEntry) {
+                selectedArchive.getDirEntryByPath(url).then(resolveAssetRedirect).then(function (cssEntry) {
+                    if (!cssEntry) {
                         selectedArchive.cssCache.set(url, ''); // Prevent repeated lookups of this unfindable asset
-                        throw new Error('DirEntry ' + typeof dirEntry);
+                        throw new Error('DirEntry ' + typeof cssEntry);
                     }
-                    var mimetype = dirEntry.getMimetype();
+                    var mimetype = cssEntry.getMimetype();
                     var readFile = /^text\//i.test(mimetype) ? 'readUtf8File' : 'readBinaryFile';
-                    return selectedArchive[readFile](dirEntry, function (fileDirEntry, content) {
+                    return selectedArchive[readFile](cssEntry, function (fileDirEntry, content) {
                         var fullUrl = fileDirEntry.namespace + '/' + fileDirEntry.url;
-                        if (params.assetsCache) selectedArchive.cssCache.set(fullUrl, content);
+                        if (params.assetsCache) {
+                            selectedArchive.cssCache.set(fullUrl, content);
+                            if (fullUrl !== url) selectedArchive.cssCache.set(url, content);
+                        }
                         if (/text\/css/i.test(mimetype)) uiUtil.replaceCSSLinkWithInlineCSS(link, content);
                         else uiUtil.feedNodeWithDataURI(link, 'href', content, mimetype);
                         cssFulfilled++;
@@ -3604,9 +3675,13 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         Array.prototype.slice.call(iframe.querySelectorAll('video, audio, source, track'))
             .forEach(function (mediaSource) {
                 var source = mediaSource.getAttribute('src');
-                source = source ? uiUtil.deriveZimUrlFromRelativeUrl(source, appstate.baseUrl) : null;
+                source = source
+                    ? (selectedArchive.zimType === 'zimit2'
+                        ? uiUtil.resolveZimit2Url(source, appstate.baseUrl, dirEntry)
+                        : uiUtil.deriveZimUrlFromRelativeUrl(source, appstate.baseUrl))
+                    : null;
                 // We have to exempt text tracks from using deriveZimUrlFromRelativeurl due to a bug in Firefox [kiwix-js #496]
-                source = source || decodeURIComponent(mediaSource.dataset.kiwixurl);
+                source = source || (mediaSource.dataset.kiwixurl ? decodeURIComponent(mediaSource.dataset.kiwixurl) : null);
                 if (!source || !regexpZIMUrlWithNamespace.test(source)) {
                     if (source) console.error('No usable media source was found for: ' + source);
                     return;
@@ -3614,9 +3689,10 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 var mediaElement = /audio|video/i.test(mediaSource.tagName) ? mediaSource : mediaSource.parentElement;
                 // If the "controls" property is missing, we need to add it to ensure jQuery-only users can operate the video. See kiwix-js #760.
                 if (/audio|video/i.test(mediaElement.tagName) && !mediaElement.hasAttribute('controls')) mediaElement.setAttribute('controls', '');
-                selectedArchive.getDirEntryByPath(source).then(function (dirEntry) {
-                    return selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, mediaArray) {
-                        var mimeType = mediaSource.type ? mediaSource.type : dirEntry.getMimetype();
+                selectedArchive.getDirEntryByPath(source).then(resolveAssetRedirect).then(function (mediaEntry) {
+                    if (!mediaEntry) return;
+                    return selectedArchive.readBinaryFile(mediaEntry, function (fileDirEntry, mediaArray) {
+                        var mimeType = mediaSource.type ? mediaSource.type : mediaEntry.getMimetype();
                         var blob = new Blob([mediaArray], { type: mimeType });
                         mediaSource.src = URL.createObjectURL(blob);
                         // In Firefox and Chromium it is necessary to re-register the inserted media source

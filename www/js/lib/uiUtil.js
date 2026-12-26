@@ -727,6 +727,77 @@ function deriveZimUrlFromRelativeUrl (url, base) {
 }
 
 /**
+ * Extracts the ZIM content root (e.g. 'C/' or 'C/-/'), site root (e.g. 'C/example.com/' or 'C/-/example.com/'),
+ * and domain for a Zimit2 directory entry.
+ *
+ * @param {Object} dirEntry Directory entry with namespace and url properties
+ * @returns {{ contentRoot: String, siteRoot: String, domain: String }|null}
+ */
+function getZimit2Roots (dirEntry) {
+    if (!dirEntry || !dirEntry.namespace || !dirEntry.url) return null;
+    var match = dirEntry.url.match(/^((?:-\/)?)([^/]+)(?:\/|$)/);
+    if (!match) return null;
+    var contentRoot = dirEntry.namespace + '/' + match[1];
+    var domain = match[2];
+    return {
+        contentRoot: contentRoot,
+        siteRoot: contentRoot + domain + '/',
+        domain: domain
+    };
+}
+
+/**
+ * Resolves a URL found in a Zimit2 article (relative, root-relative, protocol-relative, or http(s))
+ * to its decoded ZIM entry path, preserving any query string (which is part of Zimit2 entry paths).
+ *
+ * @param {String} url The URL to resolve (any fragment will be stripped)
+ * @param {String} baseUrl Encoded base ZIM URL of the current article (e.g. 'C/example.com/sub/')
+ * @param {Object} dirEntry Current article's DirEntry
+ * @param {String} [querystring] Optional query string (starting with '?') already split from url
+ * @returns {String} Decoded ZIM entry path (e.g. 'C/example.com/styles.css?v=1')
+ */
+function resolveZimit2Url (url, baseUrl, dirEntry, querystring) {
+    var rawUrl = (url || '').replace(/^\s+|\s+$/g, '');
+    // Strip any fragment (#...) and capture any literal query string (?...) if not supplied separately
+    rawUrl = rawUrl.replace(/#.*$/, '');
+    var query = querystring || '';
+    if (!query) {
+        var qIndex = rawUrl.indexOf('?');
+        if (qIndex !== -1) {
+            query = rawUrl.slice(qIndex);
+            rawUrl = rawUrl.slice(0, qIndex);
+        }
+    }
+    var roots = getZimit2Roots(dirEntry);
+    var resolvedPath;
+    if (roots && /^\/\//.test(rawUrl)) {
+        // Protocol-relative URL (//cdn.example.com/asset)
+        resolvedPath = deriveZimUrlFromRelativeUrl(rawUrl.replace(/^\/\//, ''), roots.contentRoot);
+    } else if (roots && /^\//.test(rawUrl)) {
+        // Root-relative URL (/images/logo.png)
+        resolvedPath = deriveZimUrlFromRelativeUrl(rawUrl.replace(/^\//, ''), roots.siteRoot);
+    } else if (roots && /^https?:\/\//i.test(rawUrl)) {
+        // Absolute http(s) URL (https://example.com/page) -> map into ZIM contentRoot;
+        // ensure a bare origin (https://example.com) maps to C/example.com/
+        var strippedHttp = rawUrl.replace(/^https?:\/\//i, '');
+        if (!~strippedHttp.indexOf('/')) strippedHttp += '/';
+        resolvedPath = deriveZimUrlFromRelativeUrl(strippedHttp, roots.contentRoot);
+    } else {
+        resolvedPath = deriveZimUrlFromRelativeUrl(rawUrl, baseUrl);
+    }
+    if (query) {
+        // Decode any percent-encoded characters in the query string to match OpenZIM / Zimit2 paths
+        try {
+            query = decodeURIComponent(query);
+        } catch {
+            // Leave malformed percent-sequences as-is
+        }
+        resolvedPath += query;
+    }
+    return resolvedPath;
+}
+
+/**
  * Displays a Bootstrap warning alert with information about how to access content in a ZIM with unsupported active UI
  */
 var activeContentWarningSetup = false;
@@ -2078,6 +2149,8 @@ export default {
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
+    getZimit2Roots: getZimit2Roots,
+    resolveZimit2Url: resolveZimit2Url,
     setUpTOC: setUpTOC,
     closeTOC: closeTOC,
     toggleNavbar: toggleNavbar,
