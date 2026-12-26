@@ -1,4 +1,5 @@
 import assert from 'assert';
+import { By } from 'selenium-webdriver';
 
 /* global describe, it, before, after, process */
 
@@ -42,6 +43,7 @@ function runTests (driver, modes, keepDriver) {
 
                     try {
                         let firstMessage;
+                        const modal = await driver.findElement(By.id('alertModal'));
                         for (let attempt = 0; attempt < 2; attempt++) {
                             await driver.executeScript('document.getElementById("archiveList").click();');
                             await driver.wait(() => driver.executeScript('return document.getElementById("alertModal").style.display === "block";'), 5000,
@@ -51,6 +53,8 @@ function runTests (driver, modes, keepDriver) {
                                     message: document.getElementById('modalText').textContent };
                             `);
                             assert.strictEqual(dialogue.title, 'Error reading archive file(s)');
+                            await driver.wait(async () => (await modal.getAccessibleName()) === dialogue.title, 5000,
+                                'The error dialogue should have its visible title as its accessible name');
                             if (errorName === 'NotReadableError') {
                                 assert.match(dialogue.message, /The browser was refused access to your archive by the operating system/);
                                 assert.match(dialogue.message, /\[System error message: Cannot read <archive>\]/);
