@@ -70,8 +70,9 @@ function allCaseFirstLetters (string, caseMatchType) {
                     });
                 }
                 mixedTypeCaseStr += typeCase;
-                // Shift bitmask to the next higher bit
-                bitmask *= base;
+                // Shift bitmask to the next higher bit, unless it is beyond the capped number of combinations: any remaining
+                // parts then share the case of the last part that has its own bit, so that full title case is still tried
+                if (bitmask * base < numCombos) bitmask *= base;
             }
             comboArray.push(mixedTypeCaseStr);
         }
