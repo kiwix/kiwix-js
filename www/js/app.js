@@ -2365,29 +2365,10 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
     articleListHeaderMessageDiv.textContent = message;
 
     var articleListDiv = document.getElementById('articleList');
-    var articleListDivHtml = '';
     var listLength = dirEntryArray.length < params.maxSearchResultsSize ? dirEntryArray.length : params.maxSearchResultsSize;
-    var dirEntry;
-    // Build only the article links first
-    for (var i = 0; i < listLength; i++) {
-        dirEntry = dirEntryArray[i];
-        var dirEntryStringId = encodeURIComponent(dirEntry.toStringId());
-        var title = dirEntry.title || dirEntry.getTitleOrUrl();
-        // Make title bold if entry has a snippet
-        if (dirEntry.snippet) {
-            title = '<strong>' + title + '</strong>';
-        }
-        let classAttribute = 'list-group-item';
-        if (i === 0) {
-            classAttribute += ' hover';
-        }
-        articleListDivHtml += '<a href="#" dirEntryId="' + dirEntryStringId +
-            '" class="' + classAttribute + '" role="option">' + title + '</a>';
-    }
-
-
-    // Set the innerHTML once
-    articleListDiv.innerHTML = articleListDivHtml;
+    // Build only the article links first, with the titles as text so that they are never parsed as HTML [kiwix-js #1610]
+    articleListDiv.innerHTML = '';
+    articleListDiv.appendChild(uiUtil.createArticleListLinks(dirEntryArray, listLength));
 
     // Now add snippets and event listeners in a single loop
     var articleLinks = articleListDiv.querySelectorAll('a[dirEntryId]');
@@ -2643,6 +2624,8 @@ function articleLoadedSW (iframeArticleContent) {
     document.getElementById('cachingAssets').textContent = translateUI.t('spinner-caching-assets') || 'Caching assets...';
     document.getElementById('cachingAssets').style.display = 'none';
     uiUtil.spinnerDisplay(false);
+    // A new article has loaded (from a link, Back/Forward or a search), so close the ToC, which would still list the previous article's headings
+    uiUtil.closeTOC();
     // Set the requested appTheme - applyAppTheme will handle fallbacks silently
     uiUtil.applyAppTheme(params.appTheme);
     uiUtil.applyArticleWidth(iframeArticleContent.contentDocument);
@@ -2668,6 +2651,7 @@ function articleLoadedSW (iframeArticleContent) {
         }
     }
     resizeIFrame();
+    uiUtil.setWindowTitle(iframeArticleContent.contentDocument);
 
     var iframeWindow = iframeArticleContent.contentWindow;
     if (iframeWindow) {
@@ -3330,8 +3314,11 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         uiUtil.applyAppTheme(params.appTheme);
         uiUtil.applyArticleWidth(iframeContentDocument);
         uiUtil.applyArticleFontSize(iframeContentDocument);
+        // Close the ToC, which would still list the previous article's headings
+        uiUtil.closeTOC();
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
+        uiUtil.setWindowTitle(iframeContentDocument);
 
         // JavaScript is currently disabled, so we need to make the browser interpret noscript tags
         loadNoScriptTags();
