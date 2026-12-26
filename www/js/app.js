@@ -37,6 +37,8 @@ import abstractFilesystemAccess from './lib/abstractFilesystemAccess.js';
 import translateUI from './lib/translateUI.js';
 import kiwixLibrary from './lib/kiwixLibrary.js';
 import util from './lib/util.js';
+import kiwixApiBrowser from './lib/kiwixApiBrowser.js';
+import libzimWorkerManager from './lib/libzimWorkerManager.js';
 
 if (params.abort) {
     // If the app was loaded only to pass a message from the remote code, then we exit immediately
@@ -63,6 +65,13 @@ var appstate = {};
  * @type ZIMArchive | null
  */
 var selectedArchive = null;
+
+window.kiwixApi = kiwixApiBrowser.createKiwixApiBrowser({
+    getSelectedArchive: function () { return selectedArchive; },
+    getWorkerUrl: function () {
+        return libzimWorkerManager.getWorkerConfig(params.libzimMode).url;
+    }
+});
 
 // An object to hold the current search and its state (allows cancellation of search across modules)
 appstate['search'] = {
@@ -1822,6 +1831,7 @@ function setLocalArchiveFromDeviceStorage (archiveDirectory) {
         zimArchiveLoader.loadArchiveFromDeviceStorage(selectedStorage, archiveDirectory, archiveReadyCallback, function (message, label) {
             // callbackError which is called in case of an error
             selectFired = false; // Reset on error
+            restoreSelectedArchiveWorker();
             uiUtil.systemAlert(message, label);
         });
     }
@@ -2152,11 +2162,23 @@ function setLocalArchiveFromFileList (files) {
     zimArchiveLoader.loadArchiveFromFiles(files, archiveReadyCallback, function (err, fileName) {
         // callbackError which is called in case of an error. The archive passes back the raw error, so we word it here
         selectFired = false; // Reset on error
+        restoreSelectedArchiveWorker();
         uiUtil.systemAlert(uiUtil.isFileAccessError(err) ? uiUtil.fileAccessErrorMessage(err)
             : (translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(fileName) +
             '&nbsp;: ' + util.escapeHtml(err && err.message || err),
         translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
     });
+}
+
+function restoreSelectedArchiveWorker () {
+    if (!selectedArchive || libzimWorkerManager.isActive(selectedArchive)) return;
+    libzimWorkerManager.setArchive(selectedArchive);
+    if (selectedArchive._libzimInitOwner && selectedArchive.file && selectedArchive.file._files) {
+        var workerConfig = libzimWorkerManager.getWorkerConfig(params.libzimMode);
+        libzimWorkerManager.initialize(selectedArchive, selectedArchive.file._files, workerConfig.url).catch(function (err) {
+            console.error('Could not restore libzim worker for the selected archive!', err);
+        });
+    }
 }
 
 /**
@@ -2165,6 +2187,7 @@ function setLocalArchiveFromFileList (files) {
  * @param {ZIMArchive} archive The ZIM archive
  */
 async function archiveReadyCallback (archive) {
+    if (!libzimWorkerManager.isActive(archive)) return;
     selectedArchive = archive;
     // A css cache significantly speeds up the loading of CSS files (used by default in jQuery mode)
     selectedArchive.cssCache = new Map();
