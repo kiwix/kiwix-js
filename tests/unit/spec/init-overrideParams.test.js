@@ -102,7 +102,12 @@ function loadInit (baseUrl, querystring, seed) {
     };
     // init.js is in strict mode, so its top-level `var params` stays inside the eval's own scope rather
     // than becoming a property of window. Append an export so we can read it back from out here.
-    win.eval(INIT_JS + '\n;window.paramsUnderTest = params;');
+    win.eval(
+        INIT_JS +
+        '\n;window.paramsUnderTest = params;' +
+        '\n//# sourceURL=' +
+        new URL('../../../www/js/init.js', import.meta.url).href
+    );
     const result = { params: Object.assign({}, win.paramsUnderTest), stored: Object.assign({}, stored), warnings: warnings };
     win.close(); // Cancels the timers init.js sets, so they cannot outlive the test
     return result;

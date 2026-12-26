@@ -14,6 +14,18 @@ Unit tests are implemented using Mocha.
 You can run the Unit tests in a NodeJS environment with `npm test` in your terminal. Before running the tests, if you didn't already,
 you will need to fetch development dependencies (see "[Build system and setup](./CONTRIBUTING.md#build-system-and-setup)").
 
+### Unit test coverage
+
+To generate a unit test coverage report, run `npm run test-unit-coverage` from the project root.
+
+Coverage is collected using [c8](https://github.com/bcoe/c8), which uses Node.js's native V8 coverage support and works with the existing ES module test configuration.
+
+The report includes JavaScript source files under `www/js/`, including files not exercised by the unit tests. Generated libraries, bundled third-party code and third-party polyfills are excluded.
+
+A summary is printed in the terminal. An HTML report is available at `coverage/index.html`, and an LCOV report at `coverage/lcov.info`.
+
+Coverage reporting is an optional development tool. No minimum coverage thresholds are enforced, and coverage reporting is not required by CI. The reports do not include end-to-end test coverage.
+
 ## End-to-end tests
 
 End-to-end (e2e) tests are implemented with [Selenium WebDriver](https://www.selenium.dev/documentation/webdriver/), which in turn uses [Mocha](https://mochajs.org/) as the testing

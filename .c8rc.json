@@ -1,0 +1,20 @@
+{
+  "all": true,
+  "include": [
+    "www/js/**/*.js"
+  ],
+  "exclude": [
+    "www/js/lib/libzim-*.js",
+    "www/js/lib/*-asm.js",
+    "www/js/lib/*-wasm.js",
+    "www/js/lib/webpHeroBundle_0.0.2.js",
+    "www/js/lib/*Polyfill.js"
+  ],
+  "reporter": [
+    "text",
+    "html",
+    "lcov"
+  ],
+  "reports-dir": "coverage",
+  "check-coverage": false
+}
