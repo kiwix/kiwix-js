@@ -267,7 +267,6 @@ function runTests (driver, modes, keepDriver) {
                 // We switch to default Content and back to Iframe in case we are retrying the test
                 await driver.switchTo().defaultContent();
                 await driver.switchTo().frame('articleContent');
-                let firstBookName = '';
                 const alphaSort = await driver.wait(
                     until.elementLocated(By.id('alpha_sort')),
                     10000
@@ -280,7 +279,7 @@ function runTests (driver, modes, keepDriver) {
                 await driver.sleep(4000);
 
                 const bookList = await driver.wait(until.elementsLocated(By.className('table-title')), 1500)
-                firstBookName = await bookList[0].getText();
+                const firstBookName = await bookList[0].getText();
                 // get the text of first result and check if it is the same as expected
                 assert.equal(firstBookName, 'Creierul, O Enigma Descifrata');
             });
@@ -345,7 +344,7 @@ function runTests (driver, modes, keepDriver) {
                 await searchBox.sendKeys('Poezii.35323.html');
                 // checks if the autocomplete list is displayed has one element
                 // waits until autocomplete list is displayed (might take a second)
-                let searchListCount = 0
+                let searchListCount;
                 try {
                     const searchList = await driver.wait(until.elementsLocated(By.xpath('//*[@id="articleList"]/a')), 3000);
                     searchListCount = searchList.length;
