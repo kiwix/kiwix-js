@@ -207,15 +207,18 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
     } else {
         if (/.*zim..$/.test(path)) {
             // split archive
+            // DEV: Return the Promise, so that a rejection while reading the archive reaches the catch below
+            // instead of becoming an unhandled rejection that leaves the user with no error at all
             that._searchArchiveParts(storage, path.slice(0, -2)).then(function (fileArray) {
-                createZimfile(fileArray);
+                return createZimfile(fileArray);
             }).catch(function (error) {
                 callbackError((translateUI.t('dialog-readsplitzim-error-message') || 'Error reading files in split archive') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
             });
         } else {
             storage.get(path).then(function (file) {
-                createZimfile([file]);
+                // DEV: Returned for the same reason as in the split-archive branch above
+                return createZimfile([file]);
             }).catch(function (error) {
                 callbackError((translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');

@@ -75,6 +75,29 @@ var tempFileId = 0;
  */
 var fileIDs = new Map();
 
+/**
+ * The size of the ZIM header in bytes, as fixed by the OpenZIM specification
+ * See https://wiki.openzim.org/wiki/ZIM_file_format#Header
+ * @type {Integer}
+ */
+const ZIM_HEADER_SIZE = 80;
+
+/**
+ * The magic number that every ZIM archive declares in the first four bytes of its header, read as a little-endian
+ * 32-bit integer. Equivalent to the byte sequence 0x5A 0x49 0x4D 0x04
+ * See https://wiki.openzim.org/wiki/ZIM_file_format#Header
+ * @type {Integer}
+ */
+const ZIM_MAGIC_NUMBER = 72173914;
+
+/**
+ * The size in bytes of the MD5 checksum that occupies the last bytes of a ZIM archive, as fixed by the OpenZIM
+ * specification. The header's checksumPos therefore declares where the archive ends
+ * See https://wiki.openzim.org/wiki/ZIM_file_format#Checksum
+ * @type {Integer}
+ */
+const ZIM_CHECKSUM_SIZE = 16;
+
 var readInt = function (data, offset, size) {
     var r = 0;
     for (var i = 0; i < size; i++) {
@@ -449,10 +472,60 @@ function readMimetypeMap (file, mimeListPos, urlPtrPos) {
     });
 }
 
+/**
+ * Checks that the given header is that of a ZIM archive, and that the archive holds all the data that the header
+ * says it does. Without this check, an empty, truncated or non-ZIM file is read as an archive whose header values
+ * are whatever the file's first 80 bytes happen to contain (and as zeroes for any byte the file does not have).
+ * The app then reports such a file as a successfully opened archive that merely has nothing in it, which gives the
+ * user no indication that the file itself is the problem [kiwix-js #1536]
+ *
+ * DEV: Only the magic number, the declared end of the archive, and the pointers that this reader actually follows
+ * are checked. Adding further checks risks rejecting an archive that is unusual but readable, which would be a
+ * worse outcome than the bug this guards against
+ *
+ * @param {Uint8Array} header The first ZIM_HEADER_SIZE bytes of the first file of the archive
+ * @param {Integer} archiveSize The combined size in bytes of every file that makes up the archive
+ * @param {Object} pointers The byte offsets read from the header, keyed on their name in the specification
+ * @throws {Error} If the file is too small to hold a header, does not declare the ZIM magic number, or declares
+ *     data that lies beyond the end of the archive
+ */
+function assertArchiveIsReadable (header, archiveSize, pointers) {
+    if (header.length < ZIM_HEADER_SIZE) {
+        throw new Error('this file is ' + header.length + ' bytes long, which is too small to hold the ' +
+            ZIM_HEADER_SIZE + '-byte header of a ZIM archive');
+    }
+    if (readInt(header, 0, 4) !== ZIM_MAGIC_NUMBER) {
+        throw new Error('this file does not begin with the ZIM magic number, so it is not a ZIM archive');
+    }
+    // A truncated archive keeps its header intact, so the header is what tells us that data is missing. The
+    // checksum occupies the final bytes of a complete archive, so checksumPos declares where the archive ends,
+    // wherever in the archive this version of the format places its pointer blocks
+    // DEV: We require only that the declared end is present, rather than that it is exactly the end of the data,
+    // so that an archive with bytes appended to it still opens. A missing checksumPos (0) is tolerated in case
+    // any writer omits the checksum, in which case the pointer checks below are all we have
+    var checksumPos = readInt(header, 72, 8);
+    if (checksumPos && checksumPos + ZIM_CHECKSUM_SIZE > archiveSize) {
+        throw new Error('this archive is incomplete: its header says it should be ' +
+            (checksumPos + ZIM_CHECKSUM_SIZE) + ' bytes long, but only ' + archiveSize +
+            ' bytes are present. If you downloaded it, the download probably did not finish; if it is a split ' +
+            'archive, some of its parts are missing');
+    }
+    // Any pointer that this reader follows must address a byte inside the archive
+    for (var name in pointers) {
+        if (pointers[name] >= archiveSize) {
+            throw new Error('this archive is incomplete or corrupt: its header places ' + name + ' at byte ' +
+                pointers[name] + ', but the archive is only ' + archiveSize +
+                ' bytes long. If you downloaded it, the download probably did not finish');
+        }
+    }
+}
+
 export default {
     /**
      * @param {Array<File>} fileArray An array of picked archive files
      * @returns {Promise<Object>} A Promise for the ZimFile Object
+     * @throws {Error} If the files do not make up a readable ZIM archive (the returned Promise rejects, and the
+     *     caller in zimArchive.js passes the error on to its callbackError)
      */
     fromFileArray: function (fileArray) {
         // Array of blob objects should be sorted by their name property
@@ -463,9 +536,23 @@ export default {
             if (nameA > nameB) return 1;
             return 0;
         });
-        return util.readFileSlice(fileArray[0], 0, 80).then(function (header) {
+        return util.readFileSlice(fileArray[0], 0, ZIM_HEADER_SIZE).then(function (header) {
+            // The pointers in the header address the parts of a split archive as though they were one file
+            var archiveSize = fileArray.reduce(function (total, file) {
+                return total + file.size;
+            }, 0);
             var mimeListPos = readInt(header, 56, 8);
             var urlPtrPos = readInt(header, 32, 8);
+            var titlePtrPos = readInt(header, 40, 8);
+            var clusterPtrPos = readInt(header, 48, 8);
+            // Check the file before reading anything else from it, so that we neither report a corrupt archive as
+            // usable nor attempt a very large read at an offset that only appears to have been declared
+            assertArchiveIsReadable(header, archiveSize, {
+                mimeListPos: mimeListPos,
+                urlPtrPos: urlPtrPos,
+                titlePtrPos: titlePtrPos,
+                clusterPtrPos: clusterPtrPos
+            });
             return readMimetypeMap(fileArray[0], mimeListPos, urlPtrPos).then(function (mapData) {
                 var zf = new ZIMFile(fileArray);
                 // Add an abstract archive name (ignoring split file extensions)
@@ -487,11 +574,11 @@ export default {
                 zf.articleCount = null; // Calculated async by setListings() called from zimArchive.js
                 zf.clusterCount = readInt(header, 28, 4);
                 zf.urlPtrPos = urlPtrPos;
-                zf.titlePtrPos = readInt(header, 40, 8);
+                zf.titlePtrPos = titlePtrPos;
                 zf.articlePtrPos = null; // Calculated async by setListings()
                 zf.fullTextIndex = null; // Calculated async by setListings()
                 zf.fullTextIndexSize = null; // Calbulated async by setListings()
-                zf.clusterPtrPos = readInt(header, 48, 8);
+                zf.clusterPtrPos = clusterPtrPos;
                 zf.mimeListPos = mimeListPos;
                 zf.mainPage = readInt(header, 64, 4);
                 zf.layoutPage = readInt(header, 68, 4);
