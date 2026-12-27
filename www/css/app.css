@@ -111,6 +111,7 @@
 .snippet-header {
     cursor: pointer;
     padding-left: 2em;
+    padding-right: 1.1em;
     background-color: #f8f9fa;
     border-left: 3px solid #dee2e6;
     font-size: 0.9em;
