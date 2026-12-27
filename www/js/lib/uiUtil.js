@@ -892,6 +892,31 @@ function checkServerIsAccessible (imageSrc, onSuccess, onError) {
     image.src = imageSrc;
 }
 
+// The app's own window title, and the observer that watches the displayed article's title
+const appTitle = document.title || 'Kiwix';
+let articleTitleObserver = null;
+
+/**
+ * Sets the window title to "Article title - Kiwix" in a browser tab or extension [kiwix-js #280]
+ * Packaged apps and the installed PWA keep the app's own title
+ * @param {Document} doc The document of the loaded article
+ */
+function setWindowTitle (doc) {
+    if (articleTitleObserver) articleTitleObserver.disconnect();
+    articleTitleObserver = null;
+    if (!/^(https?|moz-extension|chrome-extension):$/.test(window.location.protocol) ||
+        window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return;
+    var updateTitle = function () {
+        document.title = doc && doc.title ? doc.title + ' - ' + appTitle : appTitle;
+    };
+    updateTitle();
+    // Some archives (e.g. Zimit) change the title without loading a new page
+    if (doc && doc.head && typeof MutationObserver !== 'undefined') {
+        articleTitleObserver = new MutationObserver(updateTitle);
+        articleTitleObserver.observe(doc.head, { childList: true, subtree: true, characterData: true });
+    }
+}
+
 /**
  * Show or hide the spinner together with a message
  * @param {Boolean} show True to show the spinner, false to hide it
@@ -1869,6 +1894,36 @@ function handleTitleClick(event, findDirEntryCallback) {
 }
 
 /**
+ * Creates the links of the search results list. Titles are set as text, so that a title containing angle brackets
+ * (e.g. `<video>`) is shown in full instead of being parsed as HTML [kiwix-js #1610]
+ * @param {Array} entriesArray Array of directory entries
+ * @param {Number} length Number of items to process
+ * @returns {DocumentFragment} A fragment containing one link per directory entry
+ */
+function createArticleListLinks (entriesArray, length) {
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < length; i++) {
+        var dirEntry = entriesArray[i];
+        var link = document.createElement('a');
+        link.setAttribute('href', '#');
+        link.setAttribute('dirEntryId', encodeURIComponent(dirEntry.toStringId()));
+        link.className = i === 0 ? 'list-group-item hover' : 'list-group-item';
+        link.setAttribute('role', 'option');
+        var title = dirEntry.title || dirEntry.getTitleOrUrl();
+        // Make title bold if entry has a snippet
+        if (dirEntry.snippet) {
+            var strong = document.createElement('strong');
+            strong.textContent = title;
+            link.appendChild(strong);
+        } else {
+            link.textContent = title;
+        }
+        fragment.appendChild(link);
+    }
+    return fragment;
+}
+
+/**
  * Creates and inserts snippet elements for search results
  * @param {Array} entriesArray Array of directory entries
  * @param {NodeList} links The article link elements  
@@ -2031,6 +2086,7 @@ export default {
     displayFileDownloadAlert: displayFileDownloadAlert,
     checkUpdateStatus: checkUpdateStatus,
     checkServerIsAccessible: checkServerIsAccessible,
+    setWindowTitle: setWindowTitle,
     spinnerDisplay: spinnerDisplay,
     isElementInView: isElementInView,
     removeAnimationClasses: removeAnimationClasses,
@@ -2050,6 +2106,7 @@ export default {
     returnToCurrentPage: returnToCurrentPage,
     fromSection: fromSection,
     handleTitleClick: handleTitleClick,
+    createArticleListLinks: createArticleListLinks,
     createSnippetElements: createSnippetElements,
     toggleSnippet: toggleSnippet,
     attachArticleListEventListeners: attachArticleListEventListeners

@@ -398,7 +398,13 @@ document.getElementById('btnRescanDeviceStorage').addEventListener('click', func
 if (document.getElementById('btnRefreshArchiveList')) {
     document.getElementById('btnRefreshArchiveList').addEventListener('click', async function () {
         // Refresh from cached FSA directory handle
-        const refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        let refreshed;
+        try {
+            refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        } catch (error) {
+            console.warn('Failed to refresh cached directory listing', error);
+            return;
+        }
         if (refreshed) {
             console.log('Directory listing refreshed from cached access');
         } else {
@@ -2395,29 +2401,10 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
     articleListHeaderMessageDiv.textContent = message;
 
     var articleListDiv = document.getElementById('articleList');
-    var articleListDivHtml = '';
     var listLength = dirEntryArray.length < params.maxSearchResultsSize ? dirEntryArray.length : params.maxSearchResultsSize;
-    var dirEntry;
-    // Build only the article links first
-    for (var i = 0; i < listLength; i++) {
-        dirEntry = dirEntryArray[i];
-        var dirEntryStringId = encodeURIComponent(dirEntry.toStringId());
-        var title = dirEntry.title || dirEntry.getTitleOrUrl();
-        // Make title bold if entry has a snippet
-        if (dirEntry.snippet) {
-            title = '<strong>' + title + '</strong>';
-        }
-        let classAttribute = 'list-group-item';
-        if (i === 0) {
-            classAttribute += ' hover';
-        }
-        articleListDivHtml += '<a href="#" dirEntryId="' + dirEntryStringId +
-            '" class="' + classAttribute + '" role="option">' + title + '</a>';
-    }
-
-
-    // Set the innerHTML once
-    articleListDiv.innerHTML = articleListDivHtml;
+    // Build only the article links first, with the titles as text so that they are never parsed as HTML [kiwix-js #1610]
+    articleListDiv.innerHTML = '';
+    articleListDiv.appendChild(uiUtil.createArticleListLinks(dirEntryArray, listLength));
 
     // Now add snippets and event listeners in a single loop
     var articleLinks = articleListDiv.querySelectorAll('a[dirEntryId]');
@@ -2700,6 +2687,7 @@ function articleLoadedSW (iframeArticleContent) {
         }
     }
     resizeIFrame();
+    uiUtil.setWindowTitle(iframeArticleContent.contentDocument);
 
     var iframeWindow = iframeArticleContent.contentWindow;
     if (iframeWindow) {
@@ -3366,6 +3354,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         uiUtil.closeTOC();
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
+        uiUtil.setWindowTitle(iframeContentDocument);
         if (!params.isLandingPage) recordVisitedArticle(dirEntry.namespace + '/' + dirEntry.url);
 
         // JavaScript is currently disabled, so we need to make the browser interpret noscript tags
