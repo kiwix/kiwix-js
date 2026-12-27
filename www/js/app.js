@@ -2724,9 +2724,11 @@ function articleLoadedSW (iframeArticleContent) {
         };
     }
     // Back can navigate just the article iframe without firing popstate on the parent.
+    // Explicit Home navigation and archive loading should not restore a previous search.
     var searchState = window.history.state;
-    if (searchState && searchState.titleSearch && searchState.searchSourceURL &&
-        iframeWindow && searchState.searchSourceURL === iframeWindow.location.href) {
+    if (!params.isLandingPage && searchState && searchState.titleSearch &&
+        searchState.searchSourceURL && iframeWindow &&
+        searchState.searchSourceURL === iframeWindow.location.href) {
         restoreSearchFromHistory(searchState);
     } else {
         clearRestoredSearch();

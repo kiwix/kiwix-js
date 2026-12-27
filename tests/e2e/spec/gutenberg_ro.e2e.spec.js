@@ -565,6 +565,37 @@ function runTests (driver, modes, keepDriver) {
                         const body = await driver.findElement(By.tagName('body')).getText();
                         return /CREIERUL,\s*O ENIGMA DESCIFRATA/i.test(body);
                     }, 10000, 'Expected Forward to reopen the selected article');
+                    //  Explicit Home navigation must not restore the previous search.
+                    await driver.switchTo().defaultContent();
+                    await driver.findElement(By.id('btnHome')).click();
+
+                    await driver.switchTo().frame('articleContent');
+
+                    await driver.wait(
+                        until.elementLocated(By.css('.main_title h1')),
+                        10000,
+                        'Expected the Gutenberg landing page after clicking Home'
+                    );
+
+                    await driver.wait(async function () {
+                        return driver.executeScript(
+                            'return document.readyState === "complete"'
+                        );
+                    }, 5000);
+
+                    await driver.switchTo().defaultContent();
+
+                    assert.equal(
+                        await searchBox.getAttribute('value'),
+                        '',
+                        'Home should clear the search query'
+                    );
+
+                    assert.equal(
+                        await resultsContainer.isDisplayed(),
+                        false,
+                        'Home should not restore search results'
+                    );
                 } finally {
                     await driver.switchTo().defaultContent();
 
