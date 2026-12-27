@@ -1924,9 +1924,40 @@ function createArticleListLinks (entriesArray, length) {
 }
 
 /**
+ * The number of characters of a full-text search snippet to show in its collapsed preview
+ * @type {Number}
+ */
+const SNIPPET_PREVIEW_LENGTH = 80;
+
+/**
+ * Produces the text of the collapsed preview of a full-text search snippet
+ *
+ * A snippet is HTML, because the full-text search wraps the matched terms in <b>, so it cannot be shortened as
+ * though it were plain text. A cut that falls inside a tag leaves a stray '<' in the preview, or has the parser
+ * discard the trailing fragment along with the ellipsis that follows it, and counting the markup towards the
+ * limit also varies how much text the preview actually shows [kiwix-js #1635]. We therefore take the text out of
+ * the snippet first and shorten that
+ *
+ * DEV: The snippet comes from the archive, which we cannot assume to be trustworthy, and this preview is shown in
+ * the app's own document rather than in the sandboxed iframe. It is parsed with DOMParser, which produces an inert
+ * document that neither runs script nor loads any resource an attribute might reference, and only its text is
+ * used. Do not be tempted to parse it by assigning to the innerHTML of a detached element instead: that parses
+ * eagerly enough for an attribute such as onerror to run
+ *
+ * @param {String} snippet The snippet returned by the full-text search, which may contain markup
+ * @returns {String} The text of the preview, ending in an ellipsis if it was shortened
+ */
+function snippetPreviewText (snippet) {
+    var parsed = new DOMParser().parseFromString(snippet, 'text/html');
+    var text = parsed.body ? parsed.body.textContent : '';
+    if (text.length <= SNIPPET_PREVIEW_LENGTH) return text;
+    return text.substring(0, SNIPPET_PREVIEW_LENGTH) + '...';
+}
+
+/**
  * Creates and inserts snippet elements for search results
  * @param {Array} entriesArray Array of directory entries
- * @param {NodeList} links The article link elements  
+ * @param {NodeList} links The article link elements
  * @param {Number} length Number of items to process
  */
 function createSnippetElements(entriesArray, links, length) {
@@ -1954,7 +1985,7 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
-            preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
+            preview.textContent = snippetPreviewText(dirEntry.snippet);
             
             snippetHeader.appendChild(indicator);
             snippetHeader.appendChild(preview);

@@ -136,6 +136,7 @@ globalThis.location = window.location;
 globalThis.history = window.history;
 globalThis.Element = window.Element;
 globalThis.MutationObserver = window.MutationObserver;
+globalThis.DOMParser = window.DOMParser;
 
 // Use JSDOM's navigator if Node.js does not provide one
 if (typeof globalThis.navigator === 'undefined') {
