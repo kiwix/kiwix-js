@@ -339,8 +339,7 @@ iframe._invert, iframe._mwInvert {
     transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0s linear 0s;
 }
 
-/* visibility:hidden takes the collapsed details out of the accessibility tree, so screen readers
-   do not read them; the delay hides it only after the collapse transition has finished */
+/* visibility:hidden keeps the collapsed details out of the accessibility tree; the delay hides it after the transition */
 #archiveDetailsContent.collapsed {
     max-height: 0;
     padding-top: 0;
