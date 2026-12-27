@@ -90,6 +90,32 @@ describe('Utils', function () {
         });
     });
 
+    it('Include title case and lowercase for strings with more than 10 parts, without exceeding 1024 combinations', function () {
+        const results = util.allCaseFirstLetters('one two three four five six seven eight nine ten eleven twelve');
+
+        expect(results).to.have.length(1024);
+        expect(new Set(results).size).to.equal(1024);
+        expect(results[0]).to.equal('One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve');
+        expect(results[1023]).to.equal('one two three four five six seven eight nine ten eleven twelve');
+    });
+
+    it('Give every part after the 10th the same case as the 10th part', function () {
+        const results = util.allCaseFirstLetters('one two three four five six seven eight nine ten eleven twelve');
+
+        expect(results).to.include('one two three four five six seven eight nine Ten Eleven Twelve');
+        // Mixed case from the 10th part on would need more than 1024 combinations
+        expect(results).to.not.include('one two three four five six seven eight nine Ten eleven twelve');
+        expect(results).to.not.include('one two three four five six seven eight nine ten Eleven Twelve');
+    });
+
+    it('Vary the case of every part independently for strings with exactly 10 parts', function () {
+        const results = util.allCaseFirstLetters('a b c d e f g h i j');
+
+        expect(new Set(results).size).to.equal(1024);
+        expect(results).to.include('a b c d e f g h i J');
+        expect(results).to.include('A B C D E F G H I j');
+    });
+
     it('Remove parameters from URLs', function () {
         const baseUrl = "A/Che cosa e l'amore?.html";
         const testUrls = [
@@ -368,6 +394,15 @@ describe('ZIM directory entry search and read', function () {
 
         expect(dirEntryList).to.have.length(3);
         expect(dirEntryList[0].getTitleOrUrl()).to.equal('Blues Brothers (film)');
+    });
+
+    it('FindDirEntriesWithPrefix finds a mixed-case title of more than 10 words typed in lowercase', async function () {
+        const dirEntryList = await new Promise(resolve => {
+            localZimArchive.findDirEntriesWithPrefix({ prefix: 'the birth of soul: the complete atlantic rhythm and blues recordings', size: 5 }, resolve, true);
+        });
+
+        expect(dirEntryList).to.have.length(1);
+        expect(dirEntryList[0].getTitleOrUrl()).to.equal('The Birth of Soul: The Complete Atlantic Rhythm and Blues Recordings');
     });
 
     it('FindDirEntriesWithPrefix ignores leading whitespace in " \\tblues brothers"', async function () {
