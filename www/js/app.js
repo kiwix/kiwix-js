@@ -393,7 +393,13 @@ document.getElementById('btnRescanDeviceStorage').addEventListener('click', func
 if (document.getElementById('btnRefreshArchiveList')) {
     document.getElementById('btnRefreshArchiveList').addEventListener('click', async function () {
         // Refresh from cached FSA directory handle
-        const refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        let refreshed;
+        try {
+            refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        } catch (error) {
+            console.warn('Failed to refresh cached directory listing', error);
+            return;
+        }
         if (refreshed) {
             console.log('Directory listing refreshed from cached access');
         } else {
@@ -2644,6 +2650,7 @@ function articleLoadedSW (iframeArticleContent) {
         }
     }
     resizeIFrame();
+    uiUtil.setWindowTitle(iframeArticleContent.contentDocument);
 
     var iframeWindow = iframeArticleContent.contentWindow;
     if (iframeWindow) {
@@ -3305,6 +3312,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         uiUtil.closeTOC();
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
+        uiUtil.setWindowTitle(iframeContentDocument);
 
         // JavaScript is currently disabled, so we need to make the browser interpret noscript tags
         loadNoScriptTags();
