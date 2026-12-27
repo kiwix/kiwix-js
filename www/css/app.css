@@ -333,7 +333,7 @@ iframe._invert, iframe._mwInvert {
 
 #archiveDetailsContent {
     padding-left: 1.25em;
-    max-height: 200px;
+    max-height: 320px;
     overflow-y: auto;
     visibility: visible;
     transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0s linear 0s;

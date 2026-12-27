@@ -958,6 +958,13 @@ function refreshArchiveDetails () {
     container.style.display = 'block';
     // The metadata comes from the archive and can be spoofed, so use textContent
     document.getElementById('archiveDetailsName').textContent = selectedArchive.name || '-';
+    document.getElementById('archiveDetailsTitle').textContent = (translateUI.t('api-zim-title-label') || 'Title: ') + (selectedArchive.title || '-');
+    document.getElementById('archiveDetailsDescription').textContent = (translateUI.t('api-zim-description-label') || 'Description: ') + (selectedArchive.description || '-');
+    document.getElementById('archiveDetailsLanguage').textContent = (translateUI.t('api-zim-language-label') || 'Language: ') + (selectedArchive.language || '-');
+    document.getElementById('archiveDetailsDate').textContent = (translateUI.t('api-zim-date-label') || 'Date: ') + (selectedArchive.date || '-');
+    // Legacy archives have no article listing, so fall back to the total entry count
+    var articleCount = selectedArchive.file && (selectedArchive.file.articleCount || selectedArchive.file.entryCount);
+    document.getElementById('archiveDetailsArticleCount').textContent = (translateUI.t('api-zim-articlecount-label') || 'Article count: ') + (articleCount || '-');
     document.getElementById('archiveDetailsCreator').textContent = metadataLabels.creator + (selectedArchive.creator || '-');
     document.getElementById('archiveDetailsPublisher').textContent = metadataLabels.publisher + (selectedArchive.publisher || '-');
     document.getElementById('archiveDetailsScraper').textContent = metadataLabels.scraper + (selectedArchive.scraper || '-');
@@ -2219,6 +2226,8 @@ function setLocalArchiveFromFileList (files) {
 async function archiveReadyCallback (archive) {
     selectedArchive = archive;
     refreshArchiveDetails();
+    // Title, Description, Date and the article count arrive in the background about a second after the archive is ready
+    setTimeout(refreshArchiveDetails, 1500);
     // A css cache significantly speeds up the loading of CSS files (used by default in jQuery mode)
     selectedArchive.cssCache = new Map();
     if (selectedArchive.zimType !== 'zimit') {
