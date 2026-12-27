@@ -988,7 +988,13 @@ function tabTransitionToSection (toSection) {
     const extraKiwixAlert = document.getElementById('kiwix-alert');
 
     if (toSection === 'home') {
+        const previousSection = fromSection();
         hideElements(config, about, library);
+        if (previousSection === 'config' || previousSection === 'about') {
+            const region = document.getElementById('search-article');
+            region.scrollTop = 0;
+            region.style.overflowY = 'hidden';
+        }
         showElements(home, extraNavBtns, extraArticleSearch, extraWelcomeText);
     }
     if (toSection === 'config') {

@@ -161,9 +161,11 @@ function resizeIFrame () {
             // Get  header height *including* its bottom margin
             const headerHeight = parseFloat(headerStyles.height) + parseFloat(headerStyles.marginBottom);
             articleContainer.style.height = uiUtil.getArticleIframeHeight(window.innerHeight - headerHeight);
-            // Hide the scrollbar of Configure / About
-            region.style.overflowY = 'hidden';
-            region.scrollTop = 0;
+            if (document.getElementById('articleListWithHeader').style.display !== 'none') {
+                resizeSearchRegion();
+            } else {
+                region.style.overflowY = 'hidden';
+            }
         }
     // Wait for the next paint so IE can read the computed header styles.
     }, 100);
@@ -198,6 +200,12 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 window.addEventListener('resize', resizeIFrame);
 
+function resizeSearchRegion () {
+    const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
+    region.style.height = window.innerHeight - footerHeight + 'px';
+    region.style.overflowY = 'auto';
+}
+
 // Define behavior of HTML elements
 var searchArticlesFocused = false;
 const searchArticle = document.getElementById('searchArticles')
@@ -209,9 +217,7 @@ searchArticle.addEventListener('click', function () {
     document.querySelector('.kiwix-alert').style.display = 'none';
     document.getElementById('searchingArticles').style.display = '';
     pushBrowserHistoryState(null, prefix);
-    const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
-    region.style.height = window.innerHeight - footerHeight + 'px';
-    region.style.overflowY = 'auto';
+    resizeSearchRegion();
     // Initiate the search
     searchDirEntriesFromPrefix(prefix);
     uiUtil.toggleNavbar(false);
@@ -360,9 +366,7 @@ prefixElement.addEventListener('keyup', function (e) {
 // Restore the search results if user goes back into prefix field
 prefixElement.addEventListener('focus', function () {
     if (document.getElementById('prefix').value !== '') {
-        region.style.overflowY = 'auto';
-        const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
-        region.style.height = window.innerHeight - footerHeight + 'px';
+        resizeSearchRegion();
         document.getElementById('articleListWithHeader').style.display = '';
     }
 });
