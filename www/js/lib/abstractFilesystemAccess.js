@@ -113,23 +113,21 @@ function updateZimDropdownOptions (files, selectedFile) {
     if (isFireFoxOsNativeFileApiAvailable) return // do nothing let other function handle it
 
     const select = document.getElementById('archiveList');
-    const options = [];
-    let count = 0;
+    const archives = files.filter(fileName => regexpZIMFileName.test(fileName));
+    const count = archives.length;
 
-    // Reset the dropdown to empty, when there are files to show
-    // The placeholder is shown in the HTML when there are no files
-    if (files.length !== 0) {
-        select.innerHTML = '';
-    };
-    // Create a new option for each fileName or for the zimaa part of a split archive
-    files.forEach((fileName) => {
-        if (/\.zim(aa)?$/i.test(fileName)) {
-            options.push(new Option(fileName, fileName));
-            select.appendChild(new Option(fileName, fileName));
-            count++;
-        }
-    });
-    select.value = selectedFile;
+    if (count) {
+        select.options.length = 0;
+        archives.forEach(fileName => select.add(new Option(fileName, fileName)));
+    } else if (!select.querySelector('option:disabled[value=""]')) {
+        const key = 'configure-select-file-first-option';
+        const placeholder = new Option(translateUI.t(key) || 'Pick a file or folder...', '');
+        placeholder.disabled = true;
+        placeholder.setAttribute('data-i18n', key);
+        select.options.length = 0;
+        select.add(placeholder);
+    }
+    select.value = count ? selectedFile : '';
 
     // Set the size of the dropdown to the number of displayed archives or the DROPDOWN_SIZE, whichever is smaller
     // Use count (displayed archives) not files.length (total input files including continuation chunks)
