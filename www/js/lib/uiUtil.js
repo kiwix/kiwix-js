@@ -1954,7 +1954,9 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
-            preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
+            // The whole snippet goes in the preview, and CSS cuts it to one line with an ellipsis, because cutting the HTML itself
+            // could split a tag or an entity and show part of it as text [kiwix-js #1635]
+            preview.innerHTML = dirEntry.snippet;
             
             snippetHeader.appendChild(indicator);
             snippetHeader.appendChild(preview);
