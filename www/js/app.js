@@ -1618,9 +1618,7 @@ function clearRestoredSearch () {
 // Restore the search without adding a new history entry.
 function restoreSearchFromHistory (state) {
     prefixElement.value = state.titleSearch;
-    const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
-    region.style.height = window.innerHeight - footerHeight + 'px';
-    region.style.overflowY = 'auto';
+    prefixElement.focus();
     searchDirEntriesFromPrefix(state.titleSearch, state.searchDirEntryId);
 }
 

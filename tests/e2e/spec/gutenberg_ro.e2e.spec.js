@@ -576,6 +576,14 @@ function runTests (driver, modes, keepDriver) {
 
                     const restoredResults = await driver.findElements(resultLocator);
                     assert.equal(await restoredResults[0].getText(), selectedTitle);
+                    // Restoring focus allows the existing blur handler to dismiss results.
+                    assert.equal(
+                        await driver.executeScript(
+                            'return document.activeElement === document.getElementById("prefix")'
+                        ),
+                        true,
+                        'The search box should regain focus after Back navigation'
+                    );
 
                     // Forward should reopen the article and hide the search results.
                     await btnForward.click();
