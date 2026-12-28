@@ -24,6 +24,7 @@
 import { By, Key, until, WebDriver, Select } from 'selenium-webdriver';
 import assert from 'assert';
 import paths from '../paths.js';
+import waitInArticleFrame from '../article-frame.js';
 import fs from 'fs';
 
 /* global describe, it, process */
@@ -486,10 +487,11 @@ function runTests (driver, modes, keepDriver) {
                 const searchList = await driver.wait(until.elementsLocated(By.xpath('//*[@id="articleList"]/a')), 1500);
                 await searchList[0].click();
                 // await searchBox.clear();
-                // if title is not loaded in next 4 seconds then return empty string and fail test
-                await driver.switchTo().frame('articleContent');
-                // click on the download button
-                await driver.wait(until.elementLocated(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]')), 1500);
+                // wait for the download button, and click on it
+                await waitInArticleFrame(driver, async function () {
+                    const buttons = await driver.findElements(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]'));
+                    return buttons.length > 0;
+                }, 5000, 'EPUB download button not found within timeout');
                 await driver.executeScript('document.querySelector("#content > div > div.pure-u-1.pure-u-md-1-2.bibrec.sidedimg > div.cover-detail.icons-footer > a:nth-child(2)").click()');
                 // const downloadButton = await driver.wait(until.elementIsEnabled(driver.findElement(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]'))), 1500);
                 // await downloadButton.click();
