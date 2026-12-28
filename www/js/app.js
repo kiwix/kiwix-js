@@ -243,6 +243,10 @@ document.getElementById('formArticleSearch').addEventListener('submit', function
     document.getElementById('searchArticles').click();
 });
 
+/**
+ * Gets the app's default (or user-selected) language and translates the UI
+ * @returns {Promise} A Promise that resolves once the translation has been applied
+ */
 function getDefaultLanguageAndTranslateApp () {
     var defaultBrowserLanguage = uiUtil.getBrowserLanguage();
     // DEV: Be sure to add supported language codes here
@@ -262,7 +266,7 @@ function getDefaultLanguageAndTranslateApp () {
     }
     // Use the override language if set, or else use the browser default
     var languageCode = params.overrideBrowserLanguage || defaultBrowserLanguage.base;
-    translateUI.translateApp(languageCode)
+    return translateUI.translateApp(languageCode)
         .catch(function (err) {
             if (languageCode !== 'en') {
                 var message = '<p>We cannot load the translation strings for language code <code>' + languageCode + '</code>';
@@ -294,7 +298,12 @@ document.getElementById('languageSelector').addEventListener('change', function 
         params.overrideBrowserLanguage = language;
         settingsStore.setItem('languageOverride', language, Infinity);
     }
-    getDefaultLanguageAndTranslateApp();
+    // Wait for the new translation to load, then relabel the whole API Status panel
+    getDefaultLanguageAndTranslateApp().then(function () {
+        refreshAPIStatus();
+    }).catch(function () {
+        // A failed translation has already been reported to the user
+    });
 });
 
 const prefixElement = document.getElementById('prefix');
