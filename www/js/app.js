@@ -198,6 +198,10 @@ function resizeIFrame () {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    // The File System Access picker only allows selecting one file, so use the singular label when it is in use
+    if (params.isFileSystemApiSupported) {
+        document.getElementById('archiveFilesLblText').setAttribute('data-i18n', 'home-btn-fileselect-singular');
+    }
     getDefaultLanguageAndTranslateApp();
     uiUtil.applyArticleZoom();
     resizeIFrame();
