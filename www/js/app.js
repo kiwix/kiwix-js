@@ -3835,7 +3835,9 @@ function isArticleHistoryOn () {
  */
 function showArticleHistory () {
     if (!isArticleHistoryOn()) return;
-    var entries = articleHistory.getEntries();
+    // Show no more entries than the user has chosen for search results. All the stored entries are kept, so that lowering
+    // that setting doesn't delete any history
+    var entries = articleHistory.getEntries().slice(0, params.maxSearchResultsSize);
     if (!entries.length || !selectedArchive || !selectedArchive.isReady()) return;
     var articleList = document.getElementById('articleList');
     while (articleList.firstChild) articleList.removeChild(articleList.firstChild);
