@@ -166,6 +166,15 @@ describe('Utils', function () {
         expect(util.escapeHtml(undefined)).to.equal('');
     });
 
+    it('binarySearch returns a Promise resolving to null or begin when end <= begin', function () {
+        const query = function () { return Promise.resolve(0); };
+        return Promise.all([
+            util.binarySearch(0, 0, query).then(function (r) { expect(r).to.equal(null); }),
+            util.binarySearch(7, 7, query, true).then(function (r) { expect(r).to.equal(7); }),
+            util.binarySearch(10, 4, query, true).then(function (r) { expect(r).to.equal(10); })
+        ]);
+    });
+
     it('Distinguish file-access errors from other errors and explain them appropriately', function () {
         const accessErrors = [
             new DOMException('A requested file or directory could not be found', 'NotFoundError'),
@@ -195,6 +204,89 @@ describe('Utils', function () {
         const withPath = uiUtil.fileAccessErrorMessage(Object.assign(new Error("ENOENT: no such file, open 'C:\\Archives & <ZIMs>\\wiki.zim'"), { code: 'ENOENT' }));
         expect(withPath).to.contain('C:\\Archives &amp; &lt;ZIMs&gt;\\wiki.zim');
         expect(withPath).to.not.contain('<ZIMs>');
+    });
+
+    it('Set the window title to the article title, following changes until the next article loads', async function () {
+        // The tests run on http://localhost, which is browser context
+        const articleDoc = document.implementation.createHTMLDocument('Ray Charles');
+        uiUtil.setWindowTitle(articleDoc);
+        expect(document.title).to.equal('Ray Charles - Kiwix');
+        articleDoc.title = 'Georgia on My Mind';
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(document.title).to.equal('Georgia on My Mind - Kiwix');
+        uiUtil.setWindowTitle(document.implementation.createHTMLDocument(''));
+        expect(document.title).to.equal('Kiwix');
+        articleDoc.title = 'Stale';
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(document.title).to.equal('Kiwix');
+        uiUtil.setWindowTitle(null);
+        expect(document.title).to.equal('Kiwix');
+    });
+
+    it('Set the window title only in browser context', async function () {
+        const realWindow = globalThis.window;
+        const contexts = [
+            { protocol: 'https:', browser: true },
+            { protocol: 'moz-extension:', browser: true },
+            { protocol: 'chrome-extension:', browser: true },
+            { protocol: 'app:', browser: false }, // Firefox OS
+            { protocol: 'file:', browser: false }, // Ubuntu Touch
+            { protocol: 'https:', standalone: true, browser: false } // Installed PWA
+        ];
+        try {
+            for (const { protocol, standalone, browser } of contexts) {
+                const articleDoc = document.implementation.createHTMLDocument('Ray Charles');
+                document.title = 'Kiwix';
+                globalThis.window = { location: { protocol }, matchMedia: query => ({ matches: !!standalone && /display-mode: standalone/.test(query) }) };
+                uiUtil.setWindowTitle(articleDoc);
+                globalThis.window = realWindow;
+                expect(document.title, protocol).to.equal(browser ? 'Ray Charles - Kiwix' : 'Kiwix');
+                // Changes to the article's title are followed only in browser context
+                articleDoc.title = 'Changed';
+                await new Promise(resolve => setTimeout(resolve, 0));
+                expect(document.title, protocol).to.equal(browser ? 'Changed - Kiwix' : 'Kiwix');
+            }
+        } finally {
+            globalThis.window = realWindow;
+            uiUtil.setWindowTitle(null);
+        }
+    });
+
+    it('Show search result titles as text, not as HTML', function () {
+        const entry = (title, url, snippet) => ({
+            title: title,
+            snippet: snippet,
+            toStringId: () => 'C|' + url + '|' + title,
+            getTitleOrUrl: () => title || url
+        });
+        // Real title from langdev.stackexchange.com_en_all_2026-10.zim [kiwix-js #1610]
+        const langdev = 'In HTML5, why does the `<source>` tag use the `src` attribute in `<video>` and `<audio>` elements, but it uses the `srcset` in a `<picture>` element?';
+        const entries = [
+            entry(langdev, 'questions/4222'),
+            entry('Probe <img src=x onerror="window.titleProbe=1">', 'probe', 'a <b>snippet</b>'),
+            entry('Tom &amp; Jerry', 'tom'),
+            entry('', 'questions/no-title'),
+            entry('Not listed', 'not-listed')
+        ];
+        const fragment = uiUtil.createArticleListLinks(entries, 4);
+        const links = fragment.querySelectorAll('a');
+        expect(links.length).to.equal(4);
+        expect(links[0].textContent).to.equal(langdev);
+        expect(links[0].querySelectorAll('*').length).to.equal(0);
+        expect(links[0].getAttribute('dirEntryId')).to.equal(encodeURIComponent('C|questions/4222|' + langdev));
+        expect(links[0].getAttribute('href')).to.equal('#');
+        expect(links[0].getAttribute('role')).to.equal('option');
+        expect(links[0].className).to.equal('list-group-item hover');
+        expect(links[1].className).to.equal('list-group-item');
+        // An entry with a snippet has its title in bold, still as text
+        expect(links[1].children.length).to.equal(1);
+        expect(links[1].children[0].tagName).to.equal('STRONG');
+        expect(links[1].children[0].textContent).to.equal('Probe <img src=x onerror="window.titleProbe=1">');
+        expect(links[1].querySelector('img')).to.be.null;
+        // An entity in a title is shown as typed, not decoded
+        expect(links[2].textContent).to.equal('Tom &amp; Jerry');
+        // An entry without a title falls back to its url
+        expect(links[3].textContent).to.equal('questions/no-title');
     });
 });
 
