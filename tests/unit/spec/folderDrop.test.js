@@ -103,3 +103,49 @@ describe('Dropping a folder (webkitGetAsEntry)', function () {
         assert.strictEqual(rejection, error);
     });
 });
+
+describe('Dropping a single file (webkitGetAsEntry)', function () {
+    let addedOption = false;
+    before(function () {
+        if (typeof globalThis.Option === 'undefined') {
+            globalThis.Option = window.Option;
+            addedOption = true;
+        }
+    });
+
+    after(function () {
+        if (addedOption) delete globalThis.Option;
+    });
+
+    beforeEach(function () {
+        document.body.innerHTML = '<div id="chooseArchiveFromLocalStorage" style="display: none"><select id="archiveList"></select></div>' +
+            '<span id="numberOfFilesCount"></span><span id="fileCountDisplay"></span>';
+    });
+
+    /**
+     * Builds a drop event for one file, as a browser does
+     * @param {Function} file The entry's file() method, which hands the File (or an error) to a callback
+     * @returns {Object} An object with the parts of a DragEvent that the drop handler uses
+     */
+    function fileDropEvent (file) {
+        const entry = { isFile: true, isDirectory: false, name: 'wikipedia_en_test.zim', file: file };
+        return { dataTransfer: { items: [{ webkitGetAsEntry: function () { return entry; } }] } };
+    }
+
+    it('returns the dropped File, so that the archive can be selected again from the list', async function () {
+        const dropped = new File([], 'wikipedia_en_test.zim');
+        const result = await abstractFilesystemAccess.handleFolderOrFileDropViaWebkit(fileDropEvent(function (callback) { callback(dropped); }));
+        assert.isTrue(result.loadZim);
+        assert.deepEqual(result.files, [dropped]);
+        assert.deepEqual(abstractFilesystemAccess.getSelectedZimFromWebkitList(result.files, 'wikipedia_en_test.zim'), [dropped]);
+    });
+
+    it('rejects with the browser\'s error, and does not list the archive, when the file cannot be read', async function () {
+        const error = new DOMException('A requested file or directory could not be found', 'NotFoundError');
+        let rejection = null;
+        await abstractFilesystemAccess.handleFolderOrFileDropViaWebkit(fileDropEvent(function (callback, errorCallback) { errorCallback(error); }))
+            .catch(function (err) { rejection = err; });
+        assert.strictEqual(rejection, error);
+        assert.equal(document.getElementById('archiveList').options.length, 0);
+    });
+});

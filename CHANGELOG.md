@@ -17,6 +17,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: Article titles that contain angle brackets (e.g. `<video>` in Stack Exchange archives) are now shown in full in the search results
 * FIX: Links and images in popover previews whose ZIM path contains a `?` or `#` (e.g. an article titled "What Is Love?") no longer open "not found" in ServiceWorker mode
 * FIX: The preview of a full-text search result no longer ends with part of an HTML tag (e.g. `pointer<...`), and now fills the width of its line
+* FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
 
 ### Interim update Kiwix JS v4.4.2
 
