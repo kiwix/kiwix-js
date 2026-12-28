@@ -235,6 +235,24 @@ function runTests (driver, modes, keepDriver) {
                 }
             });
 
+            if (mode === 'serviceworker') {
+                it('Returns the last four bytes of a ZIM entry for a suffix range', async function () {
+                    if (!serviceWorkerAPI) this.skip();
+                    // Older drivers do not wait for a Promise returned by executeScript, and may have no default script timeout
+                    await driver.manage().setTimeouts({ script: 10000 });
+                    const result = await driver.executeAsyncScript(function (done) {
+                        fetch('../gutenberg_ro_all_2023-08.zim/C/11756_cover_image.jpg', {
+                            headers: { Range: 'bytes=-4' }
+                        }).then(function (response) {
+                            return response.arrayBuffer().then(function (buffer) {
+                                done([response.status, response.headers.get('Content-Range'), response.headers.get('Content-Length'), Array.from(new Uint8Array(buffer))]);
+                            });
+                        });
+                    });
+                    assert.deepStrictEqual(result, [206, 'bytes 5124-5127/5128', '4', [0x12, 0x41, 0xff, 0xd9]]);
+                });
+            }
+
             it('Sorting books by popularity', async function () {
                 if (isJqueryMode) {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
@@ -493,12 +511,18 @@ function runTests (driver, modes, keepDriver) {
                     await driver.switchTo().defaultContent();
                     await driver.findElement(By.id('btnHome')).click();
                     await driver.switchTo().frame('articleContent');
-                    await driver.wait(
+                                        await driver.wait(
                         until.elementLocated(By.css('.main_title h1')), 10000,
                         'Expected the Gutenberg home page before searching'
                     );
-                    await driver.switchTo().defaultContent();
 
+                    await driver.wait(async function () {
+                        return driver.executeScript(
+                            'return document.readyState === "complete"'
+                        );
+                    }, 10000, 'Expected the Gutenberg home page to finish loading');
+
+                    await driver.switchTo().defaultContent();
                     const searchBox = await driver.wait(
                         until.elementLocated(By.id('prefix')), 5000
                     );
@@ -527,7 +551,9 @@ function runTests (driver, modes, keepDriver) {
                     await driver.switchTo().frame('articleContent');
 
                     await driver.wait(async function () {
-                        const body = await driver.findElement(By.tagName('body')).getText();
+                        const body = await driver.executeScript(
+                            'return document.body ? document.body.innerText : ""'
+                        );
                         return /CREIERUL,\s*O ENIGMA DESCIFRATA/i.test(body);
                     }, 10000, 'Expected the selected article to load');
 
@@ -562,7 +588,9 @@ function runTests (driver, modes, keepDriver) {
                     await driver.switchTo().frame('articleContent');
 
                     await driver.wait(async function () {
-                        const body = await driver.findElement(By.tagName('body')).getText();
+                        const body = await driver.executeScript(
+                            'return document.body ? document.body.innerText : ""'
+                        );
                         return /CREIERUL,\s*O ENIGMA DESCIFRATA/i.test(body);
                     }, 10000, 'Expected Forward to reopen the selected article');
                     //  Explicit Home navigation must not restore the previous search.
