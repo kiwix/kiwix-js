@@ -92,15 +92,12 @@ const regexpExcludedURLSchema = /^(?:file|chrome-extension|example-extension):/i
 const regexpZIMUrlWithNamespace = /(?:^|\/)([^/]+\/)([-ABCHIJMUVWX])\/(.+)/;
 
 /**
- * Pattern to parse the first offset of a "range" request header
- * NB: this only reads the first offset of the first byte range, where the spec allows several ranges, and several units.
+ * Match the first byte offset (group 1) or a single suffix length (group 2).
  * See https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Range
- * But, in our case, we send a header to tell the browser we only accept the bytes unit.
- * I did not see multiple ranges asked by a browser.
  *
  * @type {RegExp}
  */
-const regexpByteRangeHeader = /^\s*bytes=(\d+)-/;
+const regexpByteRangeHeader = /^\s*bytes=(?:(\d+)-|-(\d+)\s*$)/i;
 
 /**
  * The list of files that the app needs in order to run entirely from offline code
@@ -598,7 +595,8 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
         var messageListener = function (msgPortEvent) {
             if (msgPortEvent.data.action === 'giveContent') {
                 // Content received from app.js (note that null indicates that the content was not found in the ZIM)
-                var contentLength = msgPortEvent.data.content !== null ? (msgPortEvent.data.content.byteLength || msgPortEvent.data.content.length) : null;
+                var slicedData = msgPortEvent.data.content;
+                var contentLength = slicedData === null ? null : (slicedData.byteLength || slicedData.length || 0);
                 var contentType = msgPortEvent.data.mimetype;
                 var zimType = msgPortEvent.data.zimType;
                 var headers = new Headers();
@@ -616,8 +614,6 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     headers.set('Accept-Ranges', 'bytes');
                 }
 
-                var slicedData = msgPortEvent.data.content;
-
                 if (range && zimType === 'zimit') {
                     headers.set('Content-Range', range + '/*');
                 } else if (range && slicedData !== null) {
@@ -629,17 +625,21 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     // the browser to get the following chunks (which would trigger some other complete reads in the ZIM file)
                     // This might be improved in the future with the libzim wasm backend, that should be able to handle ranges.
                     const partsOfRangeHeader = regexpByteRangeHeader.exec(range);
-                    const begin = partsOfRangeHeader[1];
-                    const end = contentLength - 1;
-                    slicedData = slicedData.slice(begin);
-
-                    headers.set('Content-Range', 'bytes ' + begin + '-' + end + '/' + contentLength);
-                    headers.set('Content-Length', end - begin + 1);
+                    if (partsOfRangeHeader) {
+                        const begin = partsOfRangeHeader[2]
+                            ? Math.max(0, contentLength - Number(partsOfRangeHeader[2]))
+                            : Number(partsOfRangeHeader[1]);
+                        if (begin < contentLength) {
+                            slicedData = slicedData.slice(begin);
+                            headers.set('Content-Range', 'bytes ' + begin + '-' + (contentLength - 1) + '/' + contentLength);
+                            headers.set('Content-Length', contentLength - begin);
+                        }
+                    }
                 }
 
                 var responseInit = {
                     // HTTP status is usually 200, but has to be 206 when partial content (range) is sent
-                    status: range ? 206 : 200,
+                    status: headers.has('Content-Range') ? 206 : 200,
                     statusText: 'OK',
                     headers: headers
                 };
