@@ -2993,6 +2993,8 @@ function handleMessageChannelMessage (event) {
         } else if (dirEntry.isRedirect()) {
             selectedArchive.resolveRedirect(dirEntry, function (resolvedDirEntry) {
                 var redirectURL = resolvedDirEntry.namespace + '/' + resolvedDirEntry.url;
+                // The URL must be encoded, or else a title containing '?' or '#' will be cut short (Zimit classic URLs are already encoded)
+                if (selectedArchive.zimType !== 'zimit') redirectURL = redirectURL.replace(/[^/]+/g, encodeURIComponent);
                 // Ask the ServiceWorker to send an HTTP redirect to the browser.
                 // We could send the final content directly, but it is necessary to let the browser know in which directory it ends up.
                 // Else, if the redirect URL is in a different directory than the original URL,
