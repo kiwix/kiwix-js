@@ -2432,6 +2432,11 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
 
     var articleListDiv = document.getElementById('articleList');
     var listLength = dirEntryArray.length < params.maxSearchResultsSize ? dirEntryArray.length : params.maxSearchResultsSize;
+    // Each update of a search rebuilds the list, so note which result the user has selected in it [kiwix-js #1647]
+    var selectedItem = reportingSearch.isListed ? articleListDiv.querySelector('a.hover') : null;
+    var selectedId = selectedItem && selectedItem.getAttribute('dirEntryId');
+    var selectedWasInView = selectedItem && uiUtil.isElementInView(selectedItem);
+    reportingSearch.isListed = true;
     // Build only the article links first, with the titles as text so that they are never parsed as HTML [kiwix-js #1610]
     articleListDiv.innerHTML = '';
     articleListDiv.appendChild(uiUtil.createArticleListLinks(dirEntryArray, listLength));
@@ -2445,6 +2450,16 @@ function populateListOfArticles (dirEntryArray, reportingSearch) {
 
     if (!stillSearching) uiUtil.spinnerDisplay(false);
     document.getElementById('articleListWithHeader').style.display = '';
+
+    // Select the same result again. The id was URI-encoded, so it cannot contain a quotation mark that would break the selector
+    selectedItem = selectedId && articleListDiv.querySelector('a[dirEntryId="' + selectedId + '"]');
+    if (selectedItem) {
+        articleLinks[0].classList.remove('hover');
+        selectedItem.classList.add('hover');
+        // Snippets may have pushed it out of view, but do not scroll back to it if the user had already scrolled away
+        var nextItem = selectedItem.nextElementSibling || selectedItem;
+        if (selectedWasInView && !uiUtil.isElementInView(nextItem, true)) nextItem.scrollIntoView(false);
+    }
 }
 
 /**
