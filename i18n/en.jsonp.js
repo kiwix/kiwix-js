@@ -76,7 +76,7 @@ document.localeJson = {
       "configure-display-articlezoom": "<b>Article text size:</b>",
       "configure-display-articlezoom-tip": "Makes the text of articles larger or smaller, without changing the size of the app's menus. In most browsers, images grow too and articles are laid out again to fit the window, as when you zoom.",
       "configure-display-articlehistory": "<b>Remember recently visited articles</b> (<i>shown when you click in the empty search field</i>)",
-      "configure-display-articlehistory-tip": "Keeps a list of the last 50 articles you opened in each archive, on this device only, for up to 10 archives. Click in the empty search field to see the list for the loaded archive. Turning this off, or clicking Clear history, deletes the lists for all archives.",
+      "configure-display-articlehistory-tip": "Keeps a list of the last 50 articles you opened in each archive, on this device only, for up to 10 archives. Click in the empty search field to see the most recent ones for the loaded archive, up to the maximum number of search results you have chosen. Turning this off, or clicking Clear history, deletes the lists for all archives.",
       "configure-display-articlehistory-clear": "Clear history",
       "configure-display-libzimsearchtype": "<b>Add snippets to libzim fulltext search</b> (if available)",
       "configure-display-libzimsearchtype-tip": "If checked, uses libzim fulltext search with snippet previews if available, otherwise just gets fulltext titles. Hover, click or press enter on keyboard to expand the snippet.",
