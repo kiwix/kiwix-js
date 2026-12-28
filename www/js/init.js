@@ -280,7 +280,7 @@ function isTrustedContext () {
                     paramVal = paramVal === 'true' || (paramVal === 'false' ? false : paramVal);
                     // NB if we reach here with a devOnlyParams key, we are necessarily in a trusted context (see above)
                     if (~persistableParams.indexOf(paramKey) || paramPattern || ~devOnlyParams.indexOf(paramKey)) {
-                        setSetting(paramKey, paramVal);
+                        setSetting(paramKey === 'overrideBrowserLanguage' ? 'languageOverride' : paramKey, paramVal);
                     } else {
                         console.debug('Parameter "' + paramKey + '" applies to this page load only, and will not be stored');
                     }

@@ -242,6 +242,20 @@ describe('init.js querystring overrides', function () {
         });
     });
 
+    describe('language override persistence', function () {
+        it('stores the querystring language override under the key read on the next launch', function () {
+            const firstLaunch = loadInit(PROD_PWA, '?overrideBrowserLanguage=fr');
+
+            assert.strictEqual(firstLaunch.params.overrideBrowserLanguage, 'fr');
+            assert.strictEqual(firstLaunch.stored['kiwixjs-languageOverride'], 'fr');
+            assert.isUndefined(firstLaunch.stored['kiwixjs-overrideBrowserLanguage']);
+
+            const secondLaunch = loadInit(PROD_PWA, '', firstLaunch.stored);
+
+            assert.strictEqual(secondLaunch.params.overrideBrowserLanguage, 'fr');
+        });
+    });
+
     describe('the handoff between local code and the PWA', function () {
         it('applies and stores the parameters sent when launching the PWA', function () {
             const result = loadInit(PROD_PWA, '?contentInjectionMode=serviceworker&allowInternetAccess=true' +
