@@ -177,6 +177,7 @@ document.localeJson = {
       "dialog-file-notset-message": "Le fichier n'est pas chargé correctement",
       "dialog-file-notset-title": "Fichier non chargé",
       "dialog-fielhandle-fail-message": "Nous n'avons pas pu récupérer le fichier pour l'archive sélectionnée. Veuillez sélectionner à nouveau le fichier ou le dossier.",
+      "dialog-archive-missing-refreshed-message": "L’archive sélectionnée a peut-être été déplacée, renommée ou supprimée. La liste des archives a été actualisée.",
       "dialog-fielhandle-fail-title": "Erreur de récupération de fichier",
       "dialog-fileaccess-denied-message": "<p>Le système d'exploitation a refusé au navigateur l'accès à votre archive. Il s'agit généralement d'un réglage des autorisations, et non d'un problème lié à l'archive elle-même.</p><p>Veuillez vérifier que ce navigateur est autorisé à accéder aux fichiers et dossiers de cet appareil. Sur un ordinateur géré ou partagé, un administrateur ou une règle du navigateur peut bloquer l'accès aux fichiers locaux.</p>",
       "dialog-fileaccess-notfound-message": "<p>Nous n'avons pas pu trouver votre archive&nbsp;! L'emplacement ou le fichier est-il toujours disponible&nbsp;? Essayez de sélectionner à nouveau le fichier ou le dossier.</p>",

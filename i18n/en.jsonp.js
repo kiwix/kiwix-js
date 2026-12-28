@@ -177,6 +177,7 @@ document.localeJson = {
       "dialog-file-notset-message": "Data files not set",
       "dialog-file-notset-title": "Archive not ready",
       "dialog-fielhandle-fail-message": "We were unable to retrieve a file handle for the selected archive. Please pick the file or folder again.",
+      "dialog-archive-missing-refreshed-message": "The selected archive may have been moved, renamed or deleted. The archive list has been refreshed.",
       "dialog-fielhandle-fail-title": "Error retrieving archive",
       "dialog-fileaccess-denied-message": "<p>The browser was refused access to your archive by the operating system. This is usually a permission setting, not a problem with the archive itself.</p><p>Please check that this browser is allowed to access files and folders on this device. On a managed or shared computer, an administrator or browser policy may be blocking access to local files.</p>",
       "dialog-fileaccess-notfound-message": "<p>We could not find your archive! Is the location or file still available? Try picking the file or folder again.</p>",

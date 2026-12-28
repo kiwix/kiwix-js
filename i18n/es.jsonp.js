@@ -177,6 +177,7 @@ document.localeJson = {
       "dialog-file-notset-message": "El archivo no está cargado correctamente",
       "dialog-file-notset-title": "Archivo no listo",
       "dialog-fielhandle-fail-message": "No pudimos recuperar un identificador para el archivo seleccionado. Por favor, seleccione el archivo o la carpeta de nuevo.",
+      "dialog-archive-missing-refreshed-message": "Es posible que el archivo seleccionado se haya movido, cambiado de nombre o eliminado. Se ha actualizado la lista de archivos.",
       "dialog-fielhandle-fail-title": "Error al recuperar el archivo",
       "dialog-fileaccess-denied-message": "<p>El sistema operativo le negó al navegador el acceso a su archivo. Por lo general, esto se debe a una configuración de permisos, no a un problema con el archivo en sí.</p><p>Por favor, verifique que su navegador tenga permiso para acceder a archivos y carpetas en este dispositivo. En una computadora administrada o compartida, es posible que un administrador o una política del navegador esté bloqueando el acceso a los archivos locales.</p>",
       "dialog-fileaccess-notfound-message": "<p>¡No se pudo encontrar el archivo! ¿Sigue disponible en la misma ubicación? Intente seleccionar el archivo o la carpeta de nuevo.</p>",

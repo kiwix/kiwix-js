@@ -1730,13 +1730,35 @@ function handleArchiveListChange () {
         abstractFilesystemAccess.getSelectedZimFromCache(selectedValue).then(function (files) {
             settingsStore.setItem('previousZimFileName', selectedValue, Infinity);
             setLocalArchiveFromFileList(files);
-        }).catch(function (err) {
+        }).catch(async function (err) {
             console.error(err);
-            selectFired = false; // Reset on error
-            return uiUtil.systemAlert(
-                translateUI.t('dialog-fielhandle-fail-message') || 'We were unable to retrieve a file handle for the selected archive. Please pick the file or folder again.',
-                translateUI.t('dialog-fielhandle-fail-title') || 'Error retrieving archive'
-            );
+
+            try {
+                if (err && err.code === 'ARCHIVE_NOT_FOUND') {
+                    var refreshed = false;
+
+                    try {
+                        refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+                    } catch (refreshError) {
+                        console.error(refreshError);
+                    }
+
+                    if (refreshed) {
+                        return uiUtil.systemAlert(
+                            translateUI.t('dialog-archive-missing-refreshed-message') ||
+                                'The selected archive may have been moved, renamed or deleted. The archive list has been refreshed.',
+                            translateUI.t('dialog-fielhandle-fail-title') || 'Error retrieving archive'
+                        );
+                    }
+                }
+
+                return uiUtil.systemAlert(
+                    translateUI.t('dialog-fielhandle-fail-message') || 'We were unable to retrieve a file handle for the selected archive. Please pick the file or folder again.',
+                    translateUI.t('dialog-fielhandle-fail-title') || 'Error retrieving archive'
+                );
+            } finally {
+                selectFired = false;
+            }
         });
         return;
     }

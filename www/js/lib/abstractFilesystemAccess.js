@@ -238,12 +238,25 @@ async function getSelectedZimFromCache (selectedFilename) {
         const files = [];
         for await (const entry of fileOrDirHandle.values()) {
             if (util.isPartOfArchive(selectedFilename, entry.name)) {
-                files.push(await entry.getFile());
+                try {
+                    files.push(await entry.getFile());
+                } catch (error) {
+                    if (error.name !== 'NotFoundError') throw error;
+
+                    const missingArchiveError = new Error(
+                        'Selected archive no longer found in the directory',
+                        { cause: error }
+                    );
+                    missingArchiveError.code = 'ARCHIVE_NOT_FOUND';
+                    throw missingArchiveError;
+                }
             }
         }
         // The dropdown may still list a file that was moved or renamed.
         if (!files.length) {
-            throw new Error('Selected archive no longer found in the directory');
+            const error = new Error('Selected archive no longer found in the directory');
+            error.code = 'ARCHIVE_NOT_FOUND';
+            throw error;
         }
         return files;
     }
