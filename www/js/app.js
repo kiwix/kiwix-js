@@ -28,7 +28,10 @@
 
 // import styles from '../css/app.css' assert { type: "css" };
 // import bootstrap from '../css/bootstrap.min.css' assert { type: "css" };
-import '../../node_modules/@fortawesome/fontawesome-free/js/all.js';
+import { library as faLibrary, dom as faDom } from '../../node_modules/@fortawesome/fontawesome-svg-core/index.es.js';
+import {
+    faAdjust, faArrowLeft, faArrowRight, faArrowUp, faBars, faHome, faListAlt, faMoon, faRandom, faSearch, faSun, faSyncAlt
+} from '../../node_modules/@fortawesome/free-solid-svg-icons/index.es.js';
 import zimArchiveLoader from './lib/zimArchiveLoader.js';
 import uiUtil from './lib/uiUtil.js';
 import popovers from './lib/popovers.js';
@@ -37,6 +40,10 @@ import abstractFilesystemAccess from './lib/abstractFilesystemAccess.js';
 import translateUI from './lib/translateUI.js';
 import kiwixLibrary from './lib/kiwixLibrary.js';
 import util from './lib/util.js';
+
+// Only the icons used in the UI are bundled. To use a new icon, import it above and add it here
+faLibrary.add(faAdjust, faArrowLeft, faArrowRight, faArrowUp, faBars, faHome, faListAlt, faMoon, faRandom, faSearch, faSun, faSyncAlt);
+faDom.watch();
 
 if (params.abort) {
     // If the app was loaded only to pass a message from the remote code, then we exit immediately
@@ -109,6 +116,15 @@ const archiveFiles = document.getElementById('archiveFiles');
 
 // Unique identifier of the article expected to be displayed
 appstate.expectedArticleURLToBeDisplayed = '';
+
+// True while a landing page load was not an explicit request for Home (e.g. restored from history), so that no warning is shown
+appstate.landingPageRestored = false;
+
+// Number of landing page requests made so far, so that the completion of an earlier load cannot clear the flags of a later request
+appstate.landingPageRequests = 0;
+
+// True once the ServiceWorker has reported a request with the destination 'iframe', i.e. once we know this browser reports it for the app's iframe
+appstate.iframeDestinationReported = false;
 
 // Platform and API detection - performed once at startup to avoid repeated checks
 const isFirefoxOsDeviceStorageAvailable = navigator.getDeviceStorages && typeof navigator.getDeviceStorages === 'function';
@@ -200,6 +216,8 @@ window.addEventListener('resize', resizeIFrame);
 
 // Define behavior of HTML elements
 var searchArticlesFocused = false;
+// Set when a search result is chosen, so that the blur of #prefix this causes does not hide the loading spinner
+var launchingArticleFromSearch = false;
 const searchArticle = document.getElementById('searchArticles')
 searchArticle.addEventListener('click', function () {
     var prefix = document.getElementById('prefix').value;
@@ -357,8 +375,15 @@ prefixElement.addEventListener('keyup', function (e) {
         if (keyPressHandled) { keyPressHandled = false; } else { onKeyUpPrefix(e); }
     }
 });
+// Text can arrive without a keyup: a paste, cut, undo or redo from a menu, a spell-check suggestion,
+// voice typing or a mobile keyboard's suggestion strip. All of these fire input, so search from it too.
+// When typing fires both events, onKeyUpPrefix's shared timeout means only one search runs.
+prefixElement.addEventListener('input', function (e) {
+    if (selectedArchive && selectedArchive.isReady()) onKeyUpPrefix(e);
+});
 // Restore the search results if user goes back into prefix field
 prefixElement.addEventListener('focus', function () {
+    launchingArticleFromSearch = false;
     if (document.getElementById('prefix').value !== '') {
         region.style.overflowY = 'auto';
         const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
@@ -372,7 +397,10 @@ prefixElement.addEventListener('blur', function () {
         appstate.search.status = 'cancelled';
         region.style.overflowY = 'hidden';
         region.style.height = 'auto';
-        uiUtil.spinnerDisplay(false);
+        // Chromium and Firefox fire this blur inside the focus() call that launches a chosen result, before the
+        // spinner is shown, but IE11 fires it afterwards, so skip hiding the spinner when a result was just chosen
+        if (launchingArticleFromSearch) launchingArticleFromSearch = false;
+        else uiUtil.spinnerDisplay(false);
         document.getElementById('articleListWithHeader').style.display = 'none';
     }
 });
@@ -393,7 +421,13 @@ document.getElementById('btnRescanDeviceStorage').addEventListener('click', func
 if (document.getElementById('btnRefreshArchiveList')) {
     document.getElementById('btnRefreshArchiveList').addEventListener('click', async function () {
         // Refresh from cached FSA directory handle
-        const refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        let refreshed;
+        try {
+            refreshed = await abstractFilesystemAccess.refreshCachedDirectoryAccess();
+        } catch (error) {
+            console.warn('Failed to refresh cached directory listing', error);
+            return;
+        }
         if (refreshed) {
             console.log('Directory listing refreshed from cached access');
         } else {
@@ -1176,6 +1210,7 @@ function handleMessageChannelByLibzim (event) {
     // We received a message from the ServiceWorker
     // The ServiceWorker asks for some content
     const title = event.data.title;
+    flagLandingPageRequest(title, event.data);
     const messagePort = event.ports[0];
     selectedArchive.callLibzimWorker({ action: 'getEntryByPath', path: title, follow: true }).then(function (ret) {
         if (ret === null) {
@@ -1594,7 +1629,7 @@ window.onpopstate = function (event) {
             articleContent.removeChild(articleContent.firstChild);
         }
         if (title && !(title === '')) {
-            goToArticle(title);
+            goToArticle(title, false, null, isLandingPagePath(title));
         } else if (titleSearch && titleSearch !== '') {
             document.getElementById('prefix').value = titleSearch;
             if (titleSearch !== appstate.search.prefix) {
@@ -2384,6 +2419,7 @@ function findDirEntryFromDirEntryIdAndLaunchArticleRead (dirEntryId) {
     if (selectedArchive && selectedArchive.isReady()) {
         var dirEntry = selectedArchive.parseDirEntryId(dirEntryId);
         // Remove focus from search field to hide keyboard and to allow navigation keys to be used
+        launchingArticleFromSearch = true;
         document.getElementById('articleContent').contentWindow.focus();
         document.getElementById('searchingArticles').style.display = '';
         if (dirEntry.isRedirect()) {
@@ -2645,6 +2681,7 @@ function articleLoadedSW (iframeArticleContent) {
         }
     }
     resizeIFrame();
+    uiUtil.setWindowTitle(iframeArticleContent.contentDocument);
 
     var iframeWindow = iframeArticleContent.contentWindow;
     if (iframeWindow) {
@@ -2654,7 +2691,7 @@ function articleLoadedSW (iframeArticleContent) {
         iframeWindow.onclick = filterClickEvent;
         attachPopoverTriggerEvents(iframeWindow);
         // If we are in a zimit2 ZIM and params.serviceWorkerLocal is true, and it's a landing page, then we should display a warning
-        if (!params.hideActiveContentWarning && params.isLandingPage && params.zimType === 'zimit2' && params.serviceWorkerLocal) {
+        if (!params.hideActiveContentWarning && params.isLandingPage && !appstate.landingPageRestored && params.zimType === 'zimit2' && params.serviceWorkerLocal) {
             uiUtil.displayActiveContentWarning('ServiceWorkerLocal');
         }
         // Reset UI when the article is unloaded
@@ -2671,6 +2708,7 @@ function articleLoadedSW (iframeArticleContent) {
         };
     }
     params.isLandingPage = false;
+    appstate.landingPageRestored = false;
 };
 
 /**
@@ -2971,6 +3009,8 @@ function handleMessageChannelMessage (event) {
     // We received a message from the ServiceWorker
     // The ServiceWorker asks for some content
     var title = event.data.title;
+    // In ServiceWorker mode, history navigation happens in the iframe, so it reaches us only as a request for content
+    flagLandingPageRequest(title, event.data);
     if (appstate.isReplayWorkerAvailable) {
         // Zimit ZIMs store assets with the querystring, so we need to add it. ReplayWorker handles encoding.
         title = title + event.data.search;
@@ -2987,6 +3027,8 @@ function handleMessageChannelMessage (event) {
         } else if (dirEntry.isRedirect()) {
             selectedArchive.resolveRedirect(dirEntry, function (resolvedDirEntry) {
                 var redirectURL = resolvedDirEntry.namespace + '/' + resolvedDirEntry.url;
+                // The URL must be encoded, or else a title containing '?' or '#' will be cut short (Zimit classic URLs are already encoded)
+                if (selectedArchive.zimType !== 'zimit') redirectURL = redirectURL.replace(/[^/]+/g, encodeURIComponent);
                 // Ask the ServiceWorker to send an HTTP redirect to the browser.
                 // We could send the final content directly, but it is necessary to let the browser know in which directory it ends up.
                 // Else, if the redirect URL is in a different directory than the original URL,
@@ -3124,9 +3166,11 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
     if (!isDirEntryExpectedToBeDisplayed(dirEntry)) {
         return;
     }
+    // Note the landing page requests made so far, so that we can tell on load whether a new one was made meanwhile
+    var landingPageRequests = appstate.landingPageRequests;
 
     // Display Bootstrap warning alert if the landing page contains active content
-    if (!params.hideActiveContentWarning && params.isLandingPage) {
+    if (!params.hideActiveContentWarning && params.isLandingPage && !appstate.landingPageRestored) {
         if (regexpActiveContent.test(htmlArticle) || /zimit/.test(selectedArchive.zimType)) {
             // Exempted scripts: active content warning will not be displayed if any listed script is in the html [kiwix-js #889]
             if (!/<script\b[^'"]+['"][^'"]*?mooc\.js/i.test(htmlArticle)) {
@@ -3306,6 +3350,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         uiUtil.closeTOC();
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
+        uiUtil.setWindowTitle(iframeContentDocument);
 
         // JavaScript is currently disabled, so we need to make the browser interpret noscript tags
         loadNoScriptTags();
@@ -3328,7 +3373,12 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 iframeArticleContent.contentWindow.removeEventListener('keydown', focusPrefixOnHomeKey);
             };
         }
-        params.isLandingPage = false;
+        // Clear the flags, unless the landing page was requested while this article was loading (e.g. Home pressed during a Back), in which
+        // case they belong to that request, which has yet to be displayed
+        if (appstate.landingPageRequests === landingPageRequests) {
+            params.isLandingPage = false;
+            appstate.landingPageRestored = false;
+        }
     };
 
     // Load the blank article to clear the iframe (NB iframe onload event runs *after* this)
@@ -3679,7 +3729,7 @@ uiUtil.setUpTOC();
  *     be used to save the file in local FS (in HTML5 spec, a string value for the download attribute is optional)
  * @param {String} contentType The mimetype of the downloadable file, if known
  */
-function goToArticle (path, download, contentType) {
+function goToArticle (path, download, contentType, isLandingPage) {
     uiUtil.spinnerDisplay(true);
     selectedArchive.getDirEntryByPath(path).then(function (dirEntry) {
         var mimetype = contentType || dirEntry ? dirEntry.getMimetype() : '';
@@ -3697,7 +3747,13 @@ function goToArticle (path, download, contentType) {
                 uiUtil.displayFileDownloadAlert(path, download, mimetype, content);
             });
         } else {
-            params.isLandingPage = false;
+            // Only a history restoration of the landing page (see onpopstate) is a landing page request here
+            if (isLandingPage) {
+                setLandingPageRequest(true);
+            } else {
+                params.isLandingPage = false;
+                appstate.landingPageRestored = false;
+            }
             var activeContent = document.getElementById('activeContent');
             if (activeContent) activeContent.style.display = 'none';
             readArticle(dirEntry);
@@ -3746,6 +3802,42 @@ function goToRandomArticle () {
     }
 }
 
+/**
+ * Checks whether a ZIM path is the archive's landing page, as recorded when Home was last requested. For classic Zimit archives,
+ * the page stored in the history and requested by the ServiceWorker is the start page that the landing page redirects to
+ * @param {String} path The namespace and URL of the article
+ * @returns {Boolean} True if the path is that of the landing page
+ */
+function isLandingPagePath (path) {
+    return !!selectedArchive && (path === selectedArchive.landingPageUrl || path === selectedArchive.zimitStartPage);
+}
+
+/**
+ * Marks the load now starting as a request for the landing page. An explicit request for Home always clears appstate.landingPageRestored, so
+ * that nothing left over from an earlier load can suppress the active content warning, and a restoration from history cannot override a request
+ * for Home that is still loading
+ * @param {Boolean} restored True if the landing page is being restored (e.g. from history) rather than explicitly requested with Home
+ */
+function setLandingPageRequest (restored) {
+    appstate.landingPageRestored = restored && (appstate.landingPageRestored || !params.isLandingPage);
+    params.isLandingPage = true;
+    appstate.landingPageRequests++;
+}
+
+/**
+ * Marks a ServiceWorker request for the landing page as a landing page load, unless it comes from another window or tab, which loads nothing
+ * into the app's iframe. Such a request has the destination 'document', but some browsers (e.g. Edge Legacy) also report 'document' for
+ * navigations in the app's iframe and never report 'iframe'. So we only treat 'document' as another window or tab once the browser has reported
+ * 'iframe' for a request, which happens when Home is first loaded in browsers that support it. Otherwise, the request is not filtered
+ * @param {String} path The namespace and URL of the requested article
+ * @param {Object} data The data of the ServiceWorker's message, including requestDestination
+ */
+function flagLandingPageRequest (path, data) {
+    if (data.requestDestination === 'iframe') appstate.iframeDestinationReported = true;
+    if (data.requestDestination === 'document' && appstate.iframeDestinationReported) return;
+    if (isLandingPagePath(path)) setLandingPageRequest(true);
+}
+
 function goToMainArticle () {
     document.getElementById('searchingArticles').style.display = '';
     selectedArchive.getMainPageDirEntry(function (dirEntry) {
@@ -3755,7 +3847,7 @@ function goToMainArticle () {
             document.getElementById('welcomeText').style.display = '';
         } else {
             var setMainPage = function (dirEntry) {
-                params.isLandingPage = true;
+                setLandingPageRequest(false);
                 selectedArchive.landingPageUrl = dirEntry.namespace + '/' + dirEntry.url;
                 readArticle(dirEntry);
             }
