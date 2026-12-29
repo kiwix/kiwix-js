@@ -725,6 +725,34 @@ function deriveZimUrlFromRelativeUrl (url, base) {
 }
 
 /**
+ * Constructs a directory-entry key for a replay link.
+ *
+ * @param {HTMLAnchorElement} anchor The clicked link
+ * @param {String} pathToZim The absolute URL prefix for the selected archive
+ * @param {String} pseudoNamespace The archive's content namespace prefix
+ * @param {String} pseudoDomainPath The replay-facing host and path
+ * @param {ZIMArchive} archive The selected archive
+ * @param {String} zimType The current global archive type used to decide whether to decode the key
+ * @returns {String} The directory-entry key
+ */
+function getReplayLinkZimUrl (anchor, pathToZim, pseudoNamespace, pseudoDomainPath, archive, zimType) {
+    var zimUrl;
+    // A local archive URL already contains its namespace and complete entry path.
+    if (!anchor.href.indexOf(pathToZim)) {
+        zimUrl = anchor.href.replace(pathToZim, '');
+    // Some Zimit2 links expose the archive URL without the local origin.
+    } else if (anchor.href.replace(/^[^:]+:\/\//, '') === pseudoDomainPath && /\.zim\/[CA]\//.test(anchor.href)) {
+        zimUrl = anchor.href.replace(/^(?:[^.]|\.(?!zim\/[CA]\/))+\.zim\//, '');
+    } else {
+        var replayMarker = archive.zimType === 'zimit2' && archive.zimitPrefix === '-/' &&
+            pseudoDomainPath.indexOf('-/') !== 0 ? archive.zimitPrefix : '';
+        zimUrl = pseudoNamespace + replayMarker + pseudoDomainPath + anchor.search;
+    }
+    // Zimit2 directory entries use decoded paths.
+    return zimType === 'zimit2' ? decodeURIComponent(zimUrl) : zimUrl;
+}
+
+/**
  * Displays a Bootstrap warning alert with information about how to access content in a ZIM with unsupported active UI
  */
 var activeContentWarningSetup = false;
@@ -2078,6 +2106,7 @@ export default {
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
+    getReplayLinkZimUrl: getReplayLinkZimUrl,
     setUpTOC: setUpTOC,
     closeTOC: closeTOC,
     toggleNavbar: toggleNavbar,

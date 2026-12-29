@@ -2907,21 +2907,7 @@ function handleClickOnReplayLink (ev, anchor) {
         uiUtil.warnAndOpenExternalLinkInNewTab(ev, anchor);
         return;
     }
-    var zimUrl;
-    // If it starts with the path to the ZIM file, then we are dealing with an untransformed absolute local ZIM link
-    if (!anchor.href.indexOf(pathToZim)) {
-        zimUrl = anchor.href.replace(pathToZim, '');
-    // If it is the same as the pseudoDomainPath, then we are dealing with an untransformed pseuodo relative link that looks like an absolute https:// link
-    // (this probably only applies to zimit2 without Wombat)
-    } else if (anchor.href.replace(/^[^:]+:\/\//, '') === pseudoDomainPath && /\.zim\/[CA]\//.test(anchor.href)) {
-        zimUrl = anchor.href.replace(/^(?:[^.]|\.(?!zim\/[CA]\/))+\.zim\//, '');
-    } else {
-        zimUrl = pseudoNamespace + pseudoDomainPath + anchor.search;
-    }
-    // It is necessary to fully decode zimit2, as these archives follow OpenZIM spec
-    if (params.zimType === 'zimit2') {
-        zimUrl = decodeURIComponent(zimUrl);
-    }
+    var zimUrl = uiUtil.getReplayLinkZimUrl(anchor, pathToZim, pseudoNamespace, pseudoDomainPath, selectedArchive, params.zimType);
     // We need to test the ZIM link
     if (zimUrl) {
         ev.preventDefault();
