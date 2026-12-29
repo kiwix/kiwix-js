@@ -293,6 +293,59 @@ function runTests (driver, modes, keepDriver) {
                 }
             });
 
+            it('Keep the selected search result when the list is updated in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
+                if (!serviceWorkerAPI && mode === 'serviceworker') {
+                    console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
+                    return;
+                }
+                // Without full-text search (e.g. in IE mode), the list may not be updated again after a result is selected
+                if (!(await driver.executeScript('return /^fulltext/.test(params.searchProvider);'))) {
+                    console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped because full-text search is not available:');
+                    this.skip();
+                }
+                // The updates can follow each other too quickly for a key press sent by the driver, so the page presses the down arrow
+                // itself as soon as there is a second result, and then counts the updates that follow
+                await driver.executeScript(function () {
+                    var prefix = document.getElementById('prefix');
+                    var articleList = document.getElementById('articleList');
+                    window.selectionTest = { selectedId: null, laterUpdates: 0 };
+                    window.selectionTest.observer = new MutationObserver(function () {
+                        if (window.selectionTest.selectedId) {
+                            window.selectionTest.laterUpdates++;
+                        } else if (articleList.querySelectorAll('a').length > 1) {
+                            // IE11 does not support the KeyboardEvent constructor
+                            var downArrow = document.createEvent('Event');
+                            downArrow.initEvent('keydown', true, true);
+                            downArrow.key = 'ArrowDown';
+                            prefix.dispatchEvent(downArrow);
+                            window.selectionTest.selectedId = articleList.querySelector('a.hover').getAttribute('dirEntryId');
+                        }
+                    });
+                    window.selectionTest.observer.observe(articleList, { childList: true });
+                    prefix.value = 'ear';
+                    document.getElementById('searchArticles').click();
+                });
+                await driver.wait(async function () {
+                    return /^Finished/.test(await driver.findElement(By.id('articleListHeaderMessage')).getText());
+                }, 20000, 'The search did not finish');
+                const result = await driver.executeScript(function () {
+                    var links = document.querySelectorAll('#articleList a');
+                    var selected = document.querySelectorAll('#articleList .hover');
+                    window.selectionTest.observer.disconnect();
+                    return {
+                        firstId: links[0].getAttribute('dirEntryId'),
+                        expectedId: window.selectionTest.selectedId,
+                        laterUpdates: window.selectionTest.laterUpdates,
+                        selectedIds: Array.prototype.map.call(selected, function (el) { return el.getAttribute('dirEntryId'); })
+                    };
+                });
+                // Leave the search, so that the article is shown again for the following test
+                await driver.executeScript('delete window.selectionTest; var prefix = document.getElementById("prefix"); prefix.value = ""; prefix.blur();');
+                assert.ok(result.laterUpdates > 0, 'The list should be updated after a result is selected');
+                assert.notEqual(result.expectedId, result.firstId, 'The down arrow should select the second result');
+                assert.deepEqual(result.selectedIds, [result.expectedId], 'Only the result chosen by the user should be selected');
+            });
+
             it('Verify Android and iOS store images in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
                 if (!serviceWorkerAPI && mode === 'jquery') {
                     // Restricted mode test for data URIs
