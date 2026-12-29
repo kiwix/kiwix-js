@@ -771,21 +771,14 @@ document.getElementById('recordArticleHistoryCheck').addEventListener('change', 
     params.recordArticleHistory = e.target.checked;
     settingsStore.setItem('recordArticleHistory', params.recordArticleHistory, Infinity);
     // For privacy, turning history off also deletes the list that has been kept so far
-    if (!params.recordArticleHistory) articleHistory.clear();
+    if (!params.recordArticleHistory) clearArticleHistory();
 });
-document.getElementById('btnClearArticleHistory').addEventListener('click', function () {
-    articleHistory.clear();
-});
+document.getElementById('btnClearArticleHistory').addEventListener('click', clearArticleHistory);
 // The user may turn history off or clear it in another tab, so we keep the setting and any list on display in step with that tab
 window.addEventListener('storage', function (e) {
     if (e.key !== null && e.key !== params.keyPrefix + 'recordArticleHistory' && e.key !== params.keyPrefix + 'articleHistory') return;
     isArticleHistoryOn();
-    if (document.getElementById('articleListWithHeader').style.display === 'none' || !document.querySelector('#articleList [data-history-path]')) return;
-    if (params.recordArticleHistory && articleHistory.getEntries().length) {
-        showArticleHistory();
-    } else {
-        document.getElementById('articleListWithHeader').style.display = 'none';
-    }
+    refreshArticleHistory();
 });
 document.getElementById('wideArticleWidthCheck').addEventListener('change', function (e) {
     params.wideArticleWidth = e.target.checked;
@@ -3815,10 +3808,27 @@ function isArticleHistoryOn () {
         if (isOn !== params.recordArticleHistory) {
             params.recordArticleHistory = isOn;
             document.getElementById('recordArticleHistoryCheck').checked = isOn;
-            if (!isOn) articleHistory.clear();
+            if (!isOn) clearArticleHistory();
         }
     }
     return params.recordArticleHistory;
+}
+
+function clearArticleHistory () {
+    articleHistory.clear();
+    refreshArticleHistory();
+}
+
+// History shares the list with search results. Even when hidden, a selected link can still be opened with Enter.
+function refreshArticleHistory () {
+    if (!document.querySelector('#articleList [data-history-path]')) return;
+    var list = document.getElementById('articleListWithHeader');
+    if (!params.recordArticleHistory || !articleHistory.getEntries().length) {
+        document.getElementById('articleList').textContent = '';
+        list.style.display = 'none';
+    } else if (list.style.display !== 'none') {
+        showArticleHistory();
+    }
 }
 
 /**
