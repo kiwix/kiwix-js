@@ -6,9 +6,9 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 
 ### Interim update Kiwix JS v4.4.3
 
-* ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
+* FEATURE: New option in Configuration to make the text of articles larger or smaller
+* FEATURE: New option in Configuration (off by default) to remember the articles recently visited in each archive (a separate list for each of the last 10 archives used), which are listed when the user clicks in the empty search field. The privacy policy has been updated to explain this
 * ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
-* ENHANCEMENT: New option in Configuration (off by default) to remember the articles recently visited in each archive (a separate list for each of the last 10 archives used), which are listed when the user clicks in the empty search field. The privacy policy has been updated to explain this
 * FIX: The ZIM file selection button now uses singular wording when the browser's File System Access picker only allows one file, while retaining plural wording where multiple files can be selected
 * FIX: Headings that contain angle brackets (e.g. `Uppercase<StringType>` in DevDocs archives) are now shown in full in the Table of Contents
 * FIX: The Table of Contents now shows for classic Zimit archives in ServiceWorker mode, where the article is displayed in a nested iframe
