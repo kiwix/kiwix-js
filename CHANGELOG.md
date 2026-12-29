@@ -4,7 +4,7 @@ Please note that this application has changed its name over time.
 It was first called "Evopedia" (and was using the file format of Evopedia).
 Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it was renamed "Kiwix JS".
 
-## Unreleased
+### Interim update Kiwix JS v4.4.3
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
 * ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
@@ -19,6 +19,12 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: Links and images in popover previews whose ZIM path contains a `?` or `#` (e.g. an article titled "What Is Love?") no longer open "not found" in ServiceWorker mode
 * FIX: The preview of a full-text search result no longer ends with part of an HTML tag (e.g. `pointer<...`), and now fills the width of its line
 * FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
+* FIX: Links to other pages in recent Zimit archives no longer ask to open an external website
+* FIX: Links to external websites in popover previews no longer open a blank page
+* FIX: Pressing Enter to open a dialog (e.g. for an external link or Reset) no longer confirms it immediately
+* FIX: Redirects to articles whose title contains a question mark or percent sign now work
+* FIX: A title search now starts when text is entered without a key press (e.g. by pasting)
+* FIX: Spaces typed before a title search are now ignored
 
 ### Interim update Kiwix JS v4.4.2
 
