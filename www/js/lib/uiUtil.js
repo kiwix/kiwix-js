@@ -468,7 +468,7 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
                 document.getElementById('hideOption').removeEventListener('click', hideConfirm);
                 modal.removeEventListener('click', close);
                 document.getElementsByClassName('modal-dialog')[0].removeEventListener('click', stopOutsideModalClick);
-                modal.removeEventListener('keyup', keyHandler);
+                modal.removeEventListener('keydown', keyHandler);
             };
 
             // function to call when modal is closed
@@ -489,15 +489,14 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
                 e.stopPropagation();
             };
             var keyHandler = function (e) {
-                if (/Enter/.test(e.key)) {
-                    // We need to focus before clicking the button, because the handler above is based on document.activeElement
-                    if (isConfirm) {
-                        document.getElementById('approveConfirm').focus();
-                        document.getElementById('approveConfirm').click();
-                    } else {
-                        document.getElementById('closeMessage').focus();
-                        document.getElementById('closeMessage').click();
-                    }
+                // The keyup and repeats from the key that opened the dialog can reach it after focus moves (#1649).
+                if (e.repeat) return;
+                // Let focused buttons and links handle Enter themselves.
+                if (e.key === 'Enter' && e.target === modal) {
+                    e.preventDefault();
+                    const button = document.getElementById(isConfirm ? 'approveConfirm' : 'closeMessage');
+                    button.focus();
+                    button.click();
                 } else if (/Esc/.test(e.key)) {
                     document.getElementById('modalCloseBtn').focus();
                     document.getElementById('modalCloseBtn').click();
@@ -514,8 +513,7 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
             modal.addEventListener('click', close);
             document.getElementsByClassName('modal-dialog')[0].addEventListener('click', stopOutsideModalClick);
 
-            modal.addEventListener('keyup', keyHandler);
-            // Set focus to the first focusable element inside the modal
+            modal.addEventListener('keydown', keyHandler);
             modal.focus();
         });
     });
@@ -724,6 +722,34 @@ function deriveZimUrlFromRelativeUrl (url, base) {
     };
     var zimUrl = deriveZimUrl(url, dummy + base);
     return decodeURIComponent(zimUrl.pathname.replace(/^\//, ''));
+}
+
+/**
+ * Constructs a directory-entry key for a replay link.
+ *
+ * @param {HTMLAnchorElement} anchor The clicked link
+ * @param {String} pathToZim The absolute URL prefix for the selected archive
+ * @param {String} pseudoNamespace The archive's content namespace prefix
+ * @param {String} pseudoDomainPath The replay-facing host and path
+ * @param {ZIMArchive} archive The selected archive
+ * @param {String} zimType The current global archive type used to decide whether to decode the key
+ * @returns {String} The directory-entry key
+ */
+function getReplayLinkZimUrl (anchor, pathToZim, pseudoNamespace, pseudoDomainPath, archive, zimType) {
+    var zimUrl;
+    // A local archive URL already contains its namespace and complete entry path.
+    if (!anchor.href.indexOf(pathToZim)) {
+        zimUrl = anchor.href.replace(pathToZim, '');
+    // Some Zimit2 links expose the archive URL without the local origin.
+    } else if (anchor.href.replace(/^[^:]+:\/\//, '') === pseudoDomainPath && /\.zim\/[CA]\//.test(anchor.href)) {
+        zimUrl = anchor.href.replace(/^(?:[^.]|\.(?!zim\/[CA]\/))+\.zim\//, '');
+    } else {
+        var replayMarker = archive.zimType === 'zimit2' && archive.zimitPrefix === '-/' &&
+            pseudoDomainPath.indexOf('-/') !== 0 ? archive.zimitPrefix : '';
+        zimUrl = pseudoNamespace + replayMarker + pseudoDomainPath + anchor.search;
+    }
+    // Zimit2 directory entries use decoded paths.
+    return zimType === 'zimit2' ? decodeURIComponent(zimUrl) : zimUrl;
 }
 
 /**
@@ -2084,6 +2110,7 @@ export default {
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
+    getReplayLinkZimUrl: getReplayLinkZimUrl,
     setUpTOC: setUpTOC,
     closeTOC: closeTOC,
     toggleNavbar: toggleNavbar,

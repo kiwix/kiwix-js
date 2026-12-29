@@ -12,6 +12,7 @@ document.localeJson = {
       "home-btn-random": "Aleatorio",
       "home-btn-back": "Atrás",
       "home-btn-fileselect": "Seleccione archivo(s) ZIM",
+      "home-btn-fileselect-singular": "Seleccione archivo ZIM",
       "home-btn-forward": "Adelante",
       "home-btn-navbar-tip": "Mostrar u ocultar el menú de navegación",
       "home-btn-toc": "Índice",
