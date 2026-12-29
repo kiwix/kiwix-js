@@ -307,6 +307,51 @@ describe('Utils', function () {
     });
 });
 
+describe('systemAlert keyboard handling (#1649)', function () {
+    let modal;
+
+    before(async function () {
+        const html = await fs.readFile(join(__dirname, '../../../www/index.html'), 'utf8');
+        modal = new window.DOMParser().parseFromString(html, 'text/html').getElementById('alertModal');
+        document.body.appendChild(modal);
+    });
+
+    after(function () {
+        modal.remove();
+    });
+
+    it('ignores the Enter that opened a confirmation but accepts a fresh press', async function () {
+        const result = uiUtil.systemAlert('Reset the app?', 'Warning', true);
+        // The opening keydown was on the trigger. Only repeats and the keyup reach the dialog.
+        modal.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', repeat: true }));
+        modal.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'Enter' }));
+        expect(modal.classList.contains('show')).to.be.true;
+        modal.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(await result).to.be.true;
+    });
+
+    it('leaves Enter on a focused button to the browser and lets Escape cancel', async function () {
+        const result = uiUtil.systemAlert('Open this link?', 'External link', true);
+        const cancel = document.getElementById('declineConfirm');
+        cancel.focus();
+        // jsdom does not perform the native button click. Verify the dialog leaves it to the browser.
+        const enter = new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+        cancel.dispatchEvent(enter);
+        expect(enter.defaultPrevented).to.be.false;
+        expect(modal.classList.contains('show')).to.be.true;
+        cancel.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(await result).to.be.false;
+    });
+
+    it('keeps an alert open on the opening keyup and dismisses it on a new Enter', async function () {
+        const result = uiUtil.systemAlert('Message');
+        modal.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'Enter' }));
+        expect(modal.classList.contains('show')).to.be.true;
+        modal.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter' }));
+        expect(await result).to.be.false;
+    });
+});
+
 describe('ZIM initialization', function () {
     it('Set archive as ready', function () {
         expect(localZimArchive.isReady()).to.be.true;

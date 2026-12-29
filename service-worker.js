@@ -31,7 +31,7 @@
  * download and install a new copy; we have to hard code this here because it is needed before any other file
  * is cached in APP_CACHE
  */
-const appVersion = '4.4.2';
+const appVersion = '4.4.3';
 
 /**
  * The name of the Cache API cache in which assets defined in regexpCachedContentTypes will be stored
@@ -92,15 +92,12 @@ const regexpExcludedURLSchema = /^(?:file|chrome-extension|example-extension):/i
 const regexpZIMUrlWithNamespace = /(?:^|\/)([^/]+\/)([-ABCHIJMUVWX])\/(.+)/;
 
 /**
- * Pattern to parse the first offset of a "range" request header
- * NB: this only reads the first offset of the first byte range, where the spec allows several ranges, and several units.
+ * Match the first byte offset (group 1) or a single suffix length (group 2).
  * See https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Range
- * But, in our case, we send a header to tell the browser we only accept the bytes unit.
- * I did not see multiple ranges asked by a browser.
  *
  * @type {RegExp}
  */
-const regexpByteRangeHeader = /^\s*bytes=(\d+)-/;
+const regexpByteRangeHeader = /^\s*bytes=(?:(\d+)-|-(\d+)\s*$)/i;
 
 /**
  * The list of files that the app needs in order to run entirely from offline code
@@ -138,6 +135,7 @@ const precacheFiles = [
     'www/js/theme-init.js',
     'www/js/lib/abstractFilesystemAccess.js',
     'www/js/lib/arrayFromPolyfill.js',
+    'www/js/lib/articleHistory.js',
     'www/js/lib/filecache.js',
     'www/js/lib/cache.js',
     'www/js/lib/kiwixLibrary.js',
@@ -299,6 +297,15 @@ self.addEventListener('fetch', function (event) {
     // Select cache depending on request format
     var cache = /\.zim\//i.test(strippedUrl) ? ASSETS_CACHE : APP_CACHE;
     if (cache === ASSETS_CACHE && !fetchCaptureEnabled) return;
+    // Tell the app when the user opens a page of an archive in a new tab or window, so that it can add it to the recently visited articles.
+    // Only such top-level navigations have the destination 'document': the app's own iframe, and frames embedded in an article, have 'iframe'
+    if (cache === ASSETS_CACHE && event.request.mode === 'navigate' && event.request.destination === 'document') {
+        self.clients.matchAll().then(function (clientList) {
+            clientList.forEach(function (client) {
+                client.postMessage({ action: 'documentNavigation', url: rqUrl });
+            });
+        });
+    }
     // For APP_CACHE assets, we should ignore any querystring (whereas it should be conserved for ZIM assets,
     // especially .js assets, where it may be significant). Anchor targets are irreleveant in this context.
     if (cache === APP_CACHE) rqUrl = strippedUrl;
@@ -583,6 +590,10 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
 
         // console.debug('[SW] Asking app.js for ' + titleWithNameSpace + ' from ' + zimName + '...');
 
+        // The destination of the request ('iframe' for a navigation inside a frame, 'document' for a top-level navigation such as a new tab).
+        // Unlike requestingFrameType, this is also available for navigations in Firefox, which does not report the requesting client for them.
+        var requestDestination = event && event.request ? event.request.destination : '';
+
         // Get the requesting client's frameType if available
         // This tells us whether the fetch request came from an iframe ('nested'), a top-level window ('top-level'),
         // or another context. We pass this info to the app so it knows whether to hide the articleContainer
@@ -598,7 +609,8 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
         var messageListener = function (msgPortEvent) {
             if (msgPortEvent.data.action === 'giveContent') {
                 // Content received from app.js (note that null indicates that the content was not found in the ZIM)
-                var contentLength = msgPortEvent.data.content !== null ? (msgPortEvent.data.content.byteLength || msgPortEvent.data.content.length) : null;
+                var slicedData = msgPortEvent.data.content;
+                var contentLength = slicedData === null ? null : (slicedData.byteLength || slicedData.length || 0);
                 var contentType = msgPortEvent.data.mimetype;
                 var zimType = msgPortEvent.data.zimType;
                 var headers = new Headers();
@@ -616,8 +628,6 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     headers.set('Accept-Ranges', 'bytes');
                 }
 
-                var slicedData = msgPortEvent.data.content;
-
                 if (range && zimType === 'zimit') {
                     headers.set('Content-Range', range + '/*');
                 } else if (range && slicedData !== null) {
@@ -629,17 +639,21 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                     // the browser to get the following chunks (which would trigger some other complete reads in the ZIM file)
                     // This might be improved in the future with the libzim wasm backend, that should be able to handle ranges.
                     const partsOfRangeHeader = regexpByteRangeHeader.exec(range);
-                    const begin = partsOfRangeHeader[1];
-                    const end = contentLength - 1;
-                    slicedData = slicedData.slice(begin);
-
-                    headers.set('Content-Range', 'bytes ' + begin + '-' + end + '/' + contentLength);
-                    headers.set('Content-Length', end - begin + 1);
+                    if (partsOfRangeHeader) {
+                        const begin = partsOfRangeHeader[2]
+                            ? Math.max(0, contentLength - Number(partsOfRangeHeader[2]))
+                            : Number(partsOfRangeHeader[1]);
+                        if (begin < contentLength) {
+                            slicedData = slicedData.slice(begin);
+                            headers.set('Content-Range', 'bytes ' + begin + '-' + (contentLength - 1) + '/' + contentLength);
+                            headers.set('Content-Length', contentLength - begin);
+                        }
+                    }
                 }
 
                 var responseInit = {
                     // HTTP status is usually 200, but has to be 206 when partial content (range) is sent
-                    status: range ? 206 : 200,
+                    status: headers.has('Content-Range') ? 206 : 200,
                     statusText: 'OK',
                     headers: headers
                 };
@@ -683,7 +697,8 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                         search: uriComponent,
                         anchorTarget: anchorTarget,
                         zimFileName: zimName,
-                        requestingFrameType: requestingFrameType
+                        requestingFrameType: requestingFrameType,
+                        requestDestination: requestDestination
                     }, [messageChannel.port2]);
                 });
             });

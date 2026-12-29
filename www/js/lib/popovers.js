@@ -253,7 +253,8 @@ function fillBalloonString (paras, baseURL, pathPrefix) {
             const links = Array.from(paras[i].querySelectorAll('a'));
             links.forEach(link => {
                 const href = link.getAttribute('href');
-                if (href && !/^#/.test(href)) {
+                // Leave anchors and links that lead outside the ZIM (e.g. 'https:', 'mailto:' or '//') as they are [kiwix-js #1648]
+                if (href && !/^(?:#|\/\/|[a-z][a-z0-9+.-]+:)/i.test(href)) {
                     const zimURL = uiUtil.deriveZimUrlFromRelativeUrl(href, baseURL);
                     link.href = pathPrefix + encodeZimPath(zimURL);
                 }
