@@ -40,6 +40,7 @@ import abstractFilesystemAccess from './lib/abstractFilesystemAccess.js';
 import translateUI from './lib/translateUI.js';
 import kiwixLibrary from './lib/kiwixLibrary.js';
 import util from './lib/util.js';
+import articleHistory from './lib/articleHistory.js';
 
 // Only the icons used in the UI are bundled. To use a new icon, import it above and add it here
 faLibrary.add(faAdjust, faArrowLeft, faArrowRight, faArrowUp, faBars, faHome, faListAlt, faMoon, faRandom, faSearch, faSun, faSyncAlt);
@@ -220,6 +221,8 @@ window.addEventListener('resize', resizeIFrame);
 
 // Define behavior of HTML elements
 var searchArticlesFocused = false;
+// Set when a search result is chosen, so that the blur of #prefix this causes does not hide the loading spinner
+var launchingArticleFromSearch = false;
 const searchArticle = document.getElementById('searchArticles')
 searchArticle.addEventListener('click', function () {
     var prefix = document.getElementById('prefix').value;
@@ -329,7 +332,9 @@ prefixElement.addEventListener('keydown', function (e) {
         if (!activeElement) return;
         // If user presses Enter or Right arrow, read the dirEntry or open snippet
         if (/Enter|Right|Left/.test(e.key)) {
-            if (/Enter/.test(e.key) && activeElement.classList.contains('hover') && !activeElement.classList.contains('snippet-container')) {
+            if (/Enter/.test(e.key) && activeElement.classList.contains('hover') && activeElement.hasAttribute('data-history-path')) {
+                goToHistoryEntry(activeElement.getAttribute('data-history-path'));
+            } else if (/Enter/.test(e.key) && activeElement.classList.contains('hover') && !activeElement.classList.contains('snippet-container')) {
                 var dirEntryId = activeElement.getAttribute('dirEntryId');
                 findDirEntryFromDirEntryIdAndLaunchArticleRead(decodeURIComponent(dirEntryId));
             } else if (activeElement.classList.contains('snippet-container')) {
@@ -377,13 +382,22 @@ prefixElement.addEventListener('keyup', function (e) {
         if (keyPressHandled) { keyPressHandled = false; } else { onKeyUpPrefix(e); }
     }
 });
-// Restore the search results if user goes back into prefix field
+// Text can arrive without a keyup: a paste, cut, undo or redo from a menu, a spell-check suggestion,
+// voice typing or a mobile keyboard's suggestion strip. All of these fire input, so search from it too.
+// When typing fires both events, onKeyUpPrefix's shared timeout means only one search runs.
+prefixElement.addEventListener('input', function (e) {
+    if (selectedArchive && selectedArchive.isReady()) onKeyUpPrefix(e);
+});
+// Restore the search results if user goes back into prefix field, or show the recently visited articles if it is empty
 prefixElement.addEventListener('focus', function () {
+    launchingArticleFromSearch = false;
     if (document.getElementById('prefix').value !== '') {
         region.style.overflowY = 'auto';
         const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
         region.style.height = window.innerHeight - footerHeight + 'px';
         document.getElementById('articleListWithHeader').style.display = '';
+    } else {
+        showArticleHistory();
     }
 });
 // Hide the search results if user moves out of prefix field
@@ -392,7 +406,10 @@ prefixElement.addEventListener('blur', function () {
         appstate.search.status = 'cancelled';
         region.style.overflowY = 'hidden';
         region.style.height = 'auto';
-        uiUtil.spinnerDisplay(false);
+        // Chromium and Firefox fire this blur inside the focus() call that launches a chosen result, before the
+        // spinner is shown, but IE11 fires it afterwards, so skip hiding the spinner when a result was just chosen
+        if (launchingArticleFromSearch) launchingArticleFromSearch = false;
+        else uiUtil.spinnerDisplay(false);
         document.getElementById('articleListWithHeader').style.display = 'none';
     }
 });
@@ -749,6 +766,26 @@ document.getElementById('titleSearchRange').addEventListener('input', function (
 document.getElementById('showPopoverPreviewsCheck').addEventListener('change', function (e) {
     params.showPopoverPreviews = e.target.checked;
     settingsStore.setItem('showPopoverPreviews', params.showPopoverPreviews, Infinity);
+});
+document.getElementById('recordArticleHistoryCheck').addEventListener('change', function (e) {
+    params.recordArticleHistory = e.target.checked;
+    settingsStore.setItem('recordArticleHistory', params.recordArticleHistory, Infinity);
+    // For privacy, turning history off also deletes the list that has been kept so far
+    if (!params.recordArticleHistory) articleHistory.clear();
+});
+document.getElementById('btnClearArticleHistory').addEventListener('click', function () {
+    articleHistory.clear();
+});
+// The user may turn history off or clear it in another tab, so we keep the setting and any list on display in step with that tab
+window.addEventListener('storage', function (e) {
+    if (e.key !== null && e.key !== params.keyPrefix + 'recordArticleHistory' && e.key !== params.keyPrefix + 'articleHistory') return;
+    isArticleHistoryOn();
+    if (document.getElementById('articleListWithHeader').style.display === 'none' || !document.querySelector('#articleList [data-history-path]')) return;
+    if (params.recordArticleHistory && articleHistory.getEntries().length) {
+        showArticleHistory();
+    } else {
+        document.getElementById('articleListWithHeader').style.display = 'none';
+    }
 });
 document.getElementById('wideArticleWidthCheck').addEventListener('change', function (e) {
     params.wideArticleWidth = e.target.checked;
@@ -1149,6 +1186,9 @@ function initServiceWorkerMessaging () {
                 if (params.useLibzim) handleMessageChannelByLibzim(event);
                 else handleMessageChannelMessage(event);
             }
+        } else if (event.data.action === 'documentNavigation') {
+            // The user has opened a page in a new tab or window, which articleLoadedSW() doesn't see
+            if (params.recordArticleHistory && selectedArchive) recordVisitedArticle(getZimUrlFromLocation(new URL(event.data.url)));
         } else if (event.data.msg_type) {
             // Messages received from the ReplayWorker
             if (event.data.msg_type === 'colAdded') {
@@ -2102,7 +2142,8 @@ async function handleFileDrop (packet) {
     globalDropZone.classList.remove('dragging-over');
     // Reset drag flag
     isDraggingFiles = false;
-    var files = packet.dataTransfer.files;
+    // Copy the list now, because the browser may empty it once the drop event is over, and it is used after an await
+    var files = Array.from(packet.dataTransfer.files);
     // Remember how the file selectors are displayed, so that we can restore them if the drop cannot be read
     var selectorIds = ['selectInstructions', 'fileSelectionButtonContainer', 'downloadInstruction', 'selectorsDisplay'];
     var previousDisplay = selectorIds.map(function (id) { return document.getElementById(id).style.display; });
@@ -2233,6 +2274,8 @@ async function archiveReadyCallback (archive) {
             await verifyLoadedArchive(archive);
         }
     }
+    // Use the list of recently visited articles that belongs to this archive
+    articleHistory.setArchive(archive.file.name);
     // When a new ZIM is loaded, we turn this flag to null, so that we don't get false positive attempts to use the Worker
     // It will be defined as false or true when the first article is loaded
     appstate.isReplayWorkerAvailable = null;
@@ -2313,6 +2356,13 @@ function onKeyUpPrefix () {
         var prefix = document.getElementById('prefix').value;
         if (prefix && prefix.length > 0 && prefix !== appstate.search.prefix) {
             document.getElementById('searchArticles').click();
+        } else if (prefix === '' && document.activeElement === prefixElement && isArticleHistoryOn() && articleHistory.getEntries().length) {
+            // The user has turned history on and has deleted the search text, so we cancel any search and show the recently visited articles instead.
+            // With history off, or with nothing to show, the search results stay available until a new search is started
+            appstate.search.status = 'cancelled';
+            appstate.search.prefix = '';
+            uiUtil.spinnerDisplay(false);
+            showArticleHistory();
         }
     }, 500);
 }
@@ -2410,6 +2460,7 @@ function findDirEntryFromDirEntryIdAndLaunchArticleRead (dirEntryId) {
     if (selectedArchive && selectedArchive.isReady()) {
         var dirEntry = selectedArchive.parseDirEntryId(dirEntryId);
         // Remove focus from search field to hide keyboard and to allow navigation keys to be used
+        launchingArticleFromSearch = true;
         document.getElementById('articleContent').contentWindow.focus();
         document.getElementById('searchingArticles').style.display = '';
         if (dirEntry.isRedirect()) {
@@ -2683,6 +2734,11 @@ function articleLoadedSW (iframeArticleContent) {
         // If we are in a zimit2 ZIM and params.serviceWorkerLocal is true, and it's a landing page, then we should display a warning
         if (!params.hideActiveContentWarning && params.isLandingPage && !appstate.landingPageRestored && params.zimType === 'zimit2' && params.serviceWorkerLocal) {
             uiUtil.displayActiveContentWarning('ServiceWorkerLocal');
+        }
+        // Record the visit from the document that has just loaded, which is never a frame embedded in the article. For classic Zimit, this is
+        // #replay_iframe: the ReplayWorker also keeps #articleContent's location in step with it, but it can do so after this has run
+        if (params.recordArticleHistory && !params.isLandingPage) {
+            recordVisitedArticle(getZimUrlFromLocation(iframeWindow.location), iframeArticleContent.contentDocument.title);
         }
         // Reset UI when the article is unloaded
         iframeArticleContent.contentWindow.onunload = function () {
@@ -3087,11 +3143,12 @@ var regexpTagsWithZimUrl = /(<(?:img|script|link|track)\b[^>]*?\s)(?:src|href)(\
 // Regex below tests the html of an article for active content [kiwix-js #466]
 // It inspects every <script> block in the html and matches in the following cases: 1) the script is of type "module"; 2) the script
 // loads a UI application called app.js, init.js, or other common scripts found in unsupported ZIMs; 3) the script block has inline
-// content that does not contain "importScript()", "toggleOpenSection" or an "articleId" assignment (these strings are used widely in our
+// content that does not contain "importScript()", "toggleOpenSection" or an "articleId" assignment, and does not have the id
+// "mwoffliner-jsConfigVars", which marks a script that only sets MediaWiki configuration (these strings are used widely in our
 // fully supported wikimedia ZIMs, so they are excluded); 4) the script block is not of type "math" (these are MathJax markup scripts used
 // extensively in Stackexchange ZIMs). Note that the regex will match ReactJS <script type="text/html"> markup, which is common in unsupported
 // packaged UIs, e.g. PhET ZIMs.
-var regexpActiveContent = /<script\b(?:(?![^>]+src\b)|(?=[^>]*type=["']module["'])|(?=[^>]+src\b=["'][^"']*?\b(?:app|init|ractive|l1[08]9)\.js))(?![^<]+(?:importScript\(\)|toggleOpenSection|articleId\s?=\s?['"]|window.NREUM))(?![^>]+type\s*=\s*["'](?:math\/|[^"']*?math))/i;
+var regexpActiveContent = /<script\b(?:(?![^>]+src\b)|(?=[^>]*type=["']module["'])|(?=[^>]+src\b=["'][^"']*?\b(?:app|init|ractive|l1[08]9)\.js))(?![^<]+(?:importScript\(\)|toggleOpenSection|articleId\s?=\s?['"]|window.NREUM|mwoffliner-jsConfigVars))(?![^>]+type\s*=\s*["'](?:math\/|[^"']*?math))/i;
 // DEV: The regex below matches ZIM links (anchor hrefs) that should have the html5 "donwnload" attribute added to
 // the link. This is currently the case for epub and pdf files in Project Gutenberg ZIMs -- add any further types you need
 // to support to this regex. The "zip" has been added here as an example of how to support further filetypes
@@ -3341,6 +3398,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         // Allow back/forward in browser history
         pushBrowserHistoryState(dirEntry.namespace + '/' + dirEntry.url);
         uiUtil.setWindowTitle(iframeContentDocument);
+        if (!params.isLandingPage) recordVisitedArticle(dirEntry.namespace + '/' + dirEntry.url);
 
         // JavaScript is currently disabled, so we need to make the browser interpret noscript tags
         loadNoScriptTags();
@@ -3706,6 +3764,123 @@ function pushBrowserHistoryState (title, titleSearch) {
         return;
     }
     window.history.pushState(stateObj, stateLabel, window.location.pathname);
+}
+
+/**
+ * Gets the ZIM URL (namespace and url) of a document displayed in ServiceWorker mode from its location
+ * @param {Location|URL} location The location of the document
+ * @returns {String|null} The ZIM URL, or null if the document is not in the loaded archive
+ */
+function getZimUrlFromLocation (location) {
+    var parts = /\/([^/]+)\/([-ABCIJMUVWX]\/.+)$/.exec(location.pathname);
+    if (!parts || !selectedArchive || decodeURIComponent(parts[1]) !== selectedArchive.file.name) return null;
+    if (selectedArchive.zimType !== 'zimit') return decodeURIComponent(parts[2]);
+    // Classic Zimit archives store their URLs encoded and with any querystring, as links to them are looked up in handleClickOnReplayLink().
+    // The document in #replay_iframe, and a link opened in a new tab from the browser's context menu, have the ReplayWorker's form
+    // (e.g. C/A/mp_/https://iep.utm.edu/), so we turn it into the ZIM URL form (C/A/iep.utm.edu/)
+    return parts[2].replace(/^((?:[-ABCIJMUVWX]\/)+)mp_\/[a-z]+:\/\//i, '$1') + location.search;
+}
+
+/**
+ * Adds an article to the list of recently visited articles for the loaded archive (if the user has turned this on).
+ * A redirect is recorded as its target, so that an article only appears once whichever backend loaded it, and only
+ * HTML documents are recorded. The archive's home page is not added, because the Home button already opens it
+ * @param {String} path The ZIM URL of the document the user navigated to
+ * @param {String} title Optional title of the displayed document (if empty, the title of the dirEntry is used)
+ */
+function recordVisitedArticle (path, title) {
+    if (!params.recordArticleHistory || !path) return;
+    var archive = selectedArchive;
+    // DEV: This lookup uses the JS reader even when libzim is serving the content, which works because the JS reader is
+    // always loaded. When the libzim option is on, it should use a libzim-only lookup instead, once javascript-libzim's
+    // worker supports a metadata-only getEntryInfo action (returning the path, title, mimetype and redirect target
+    // without the content), since its getEntryByPath only returns the mimetype together with the whole article
+    archive.getDirEntryByPath(path).then(function (dirEntry) {
+        if (dirEntry && dirEntry.isRedirect()) {
+            return new Promise(function (resolve) {
+                archive.resolveRedirect(dirEntry, resolve);
+            });
+        }
+        return dirEntry;
+    }).then(function (dirEntry) {
+        // Check the user hasn't opened another archive in the meantime
+        if (!dirEntry || archive !== selectedArchive || !/\bx?html/i.test(dirEntry.getMimetype())) return;
+        var zimUrl = dirEntry.namespace + '/' + dirEntry.url;
+        // For classic Zimit archives, the main-page entry is only a loader page, so we also compare the real start page
+        var homePages = [archive.landingPageUrl, archive.zimitStartPage].map(function (url) {
+            return url ? url.replace(/\/$/, '') : url;
+        });
+        // The user may have turned history off in another tab in the meantime
+        if (~homePages.indexOf(zimUrl.replace(/\/$/, '')) || !isArticleHistoryOn()) return;
+        articleHistory.record(zimUrl, title || dirEntry.getTitleOrUrl());
+    }).catch(function (err) {
+        console.warn('Could not record the visit to', path, err);
+    });
+}
+
+/**
+ * Says whether the user has turned history on. The setting is read again from the settings store, because the user may have
+ * changed it in another tab, and if it has been turned off there, the list that this tab holds in memory is deleted as well
+ * @returns {Boolean} True if history is on
+ */
+function isArticleHistoryOn () {
+    if (params.storeType === 'local_storage' || params.storeType === 'cookie') {
+        var isOn = settingsStore.getItem('recordArticleHistory') === 'true';
+        if (isOn !== params.recordArticleHistory) {
+            params.recordArticleHistory = isOn;
+            document.getElementById('recordArticleHistoryCheck').checked = isOn;
+            if (!isOn) articleHistory.clear();
+        }
+    }
+    return params.recordArticleHistory;
+}
+
+/**
+ * Shows the list of recently visited articles in place of the search results, if the user has turned this on
+ * and the list is not empty
+ */
+function showArticleHistory () {
+    if (!isArticleHistoryOn()) return;
+    // Show no more entries than the user has chosen for search results. All the stored entries are kept, so that lowering
+    // that setting doesn't delete any history
+    var entries = articleHistory.getEntries().slice(0, params.maxSearchResultsSize);
+    if (!entries.length || !selectedArchive || !selectedArchive.isReady()) return;
+    var articleList = document.getElementById('articleList');
+    while (articleList.firstChild) articleList.removeChild(articleList.firstChild);
+    document.getElementById('articleListHeaderMessage').textContent = translateUI.t('search-status-history') || 'Recently visited articles';
+    entries.forEach(function (entry, i) {
+        var link = document.createElement('a');
+        link.href = '#';
+        link.className = 'list-group-item' + (i === 0 ? ' hover' : '');
+        link.setAttribute('role', 'option');
+        link.setAttribute('data-history-path', entry.path);
+        // We use a text node so that a title from the ZIM is never interpreted as HTML
+        link.appendChild(document.createTextNode(entry.title));
+        var time = document.createElement('small');
+        time.className = 'text-muted float-right';
+        time.textContent = new Date(entry.time).toLocaleString();
+        link.appendChild(time);
+        // We have to use mousedown instead of click, as otherwise the blur event of the search box hides the list first
+        link.addEventListener('mousedown', function (e) {
+            e.preventDefault();
+            goToHistoryEntry(entry.path);
+        });
+        articleList.appendChild(link);
+    });
+    region.style.overflowY = 'auto';
+    const footerHeight = document.getElementById('footer').getBoundingClientRect().height;
+    region.style.height = window.innerHeight - footerHeight + 'px';
+    document.getElementById('articleListWithHeader').style.display = '';
+}
+
+/**
+ * Opens an article from the list of recently visited articles
+ * @param {String} path The ZIM path of the article
+ */
+function goToHistoryEntry (path) {
+    document.getElementById('articleListWithHeader').style.display = 'none';
+    document.getElementById('articleContent').contentWindow.focus();
+    goToArticle(path);
 }
 
 // Setup table of contents and display the list when the dropup button is clicked
