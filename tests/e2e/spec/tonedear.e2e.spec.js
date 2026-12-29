@@ -1,6 +1,6 @@
 /* eslint-disable no-unused-vars */
 
-import { By, until } from 'selenium-webdriver';
+import { By, Key, until } from 'selenium-webdriver';
 import assert from 'assert';
 import paths from '../paths.js';
 
@@ -156,6 +156,8 @@ function runTests (driver, modes, keepDriver) {
                 }
 
                 await driver.sleep(2000); // Give time for content to load
+                // Record this visit for the history test below.
+                await driver.executeScript('var check = document.getElementById("recordArticleHistoryCheck"); if (!check.checked) check.click();');
                 // Wait for the iframe to be available before switching to it
                 await driver.wait(until.elementLocated(By.id('articleContent')), 5000);
                 await driver.switchTo().frame('articleContent');
@@ -165,6 +167,23 @@ function runTests (driver, modes, keepDriver) {
                 await driver.switchTo().defaultContent();
                 // Wait time
                 await driver.sleep(1000);
+            });
+
+            it('Does not reopen a cleared history entry on Enter', async function () {
+                if (!serviceWorkerAPI && mode === 'serviceworker') return;
+                const search = await driver.findElement(By.id('prefix'));
+                try {
+                    // Recording the visit is asynchronous. Focusing the empty field builds the list.
+                    await driver.wait(() => driver.executeScript(
+                        'arguments[0].blur(); arguments[0].focus(); return !!document.querySelector("#articleList .hover[data-history-path]");', search
+                    ), 5000, 'The visit did not appear in the history list');
+                    await driver.executeScript('arguments[0].blur(); document.getElementById("btnClearArticleHistory").click(); arguments[0].focus();', search);
+                    await search.sendKeys(Key.ENTER);
+                    assert.strictEqual(await driver.executeScript('return document.activeElement.id;'), 'prefix');
+                    assert.strictEqual(await driver.executeScript('return document.querySelector("#articleList [data-history-path]");'), null);
+                } finally {
+                    await driver.executeScript('document.getElementById("recordArticleHistoryCheck").click();');
+                }
             });
 
             it('Restore landing page state with browser history in ' + (mode === 'jquery' ? 'Restricted' : 'ServiceWorker') + ' mode', async function () {
