@@ -2447,11 +2447,8 @@ function readArticle (dirEntry) {
         // In ServiceWorker mode, we simply set the iframe src.
         // (reading the backend is handled by the ServiceWorker itself)
 
-        // We will need the encoded URL on article load so that we can set the iframe's src correctly,
-        // but we must not encode the '/' character or else relative links may fail [kiwix-js #498]
-        var encodedUrl = dirEntry.url.replace(/[^/]+/g, function (matchedSubstring) {
-            return encodeURIComponent(matchedSubstring);
-        });
+        // Prefix the article path with the encoded filename to keep browser caches separate for each ZIM.
+        var articleUrl = '../' + uiUtil.getZimArticlePath(selectedArchive.file.name, dirEntry);
 
         // Set up article onload handler
         articleLoader();
@@ -2465,12 +2462,14 @@ function readArticle (dirEntry) {
                 // Zimit archives contain content that is blocked in a local Chromium extension (on every page), so we must fall back to jQuery mode
                 return handleUnsupportedReplayWorker(dirEntry);
             }
-            var archiveName = selectedArchive.file.name.replace(/\.zim\w{0,2}$/i, '');
+            // Match the collection key extracted from the request URL in zimitResolver.
+            var encodedZimName = encodeURIComponent(selectedArchive.file.name);
+            var archiveName = encodedZimName.replace(/\.zim\w{0,2}$/i, '');
             var cns = selectedArchive.getContentNamespace();
             // Support type 0 and type 1 Zimit archives
             var replayCns = cns === 'C' ? '/C/A/' : '/A/';
             var base = window.location.href.replace(/^(.*?\/)www\/.*$/, '$1');
-            var prefix = base + selectedArchive.file.name + replayCns;
+            var prefix = base + encodedZimName + replayCns;
             // Open a new message channel to the ServiceWorker
             var zimitMessageChannel = new MessageChannel();
             zimitMessageChannel.port1.onmessage = function (event) {
@@ -2480,8 +2479,7 @@ function readArticle (dirEntry) {
                 } else if (event.data.success) {
                     // console.debug(event.data.success);
                     appstate.isReplayWorkerAvailable = true;
-                    // We put the ZIM filename as a prefix in the URL, so that browser caches are separate for each ZIM file
-                    articleContainer.src = '../' + selectedArchive.file.name + '/' + dirEntry.namespace + '/' + encodedUrl;
+                    articleContainer.src = articleUrl;
                 }
             };
             // If we are dealing with a Zimit ZIM, we need to instruct Replay to add the file as a new collection
@@ -2496,14 +2494,13 @@ function readArticle (dirEntry) {
                     // prefix: prefix, // If not set, Replay will use the proxy URL (without the 'proxy:' prefix)
                     sourceType: 'kiwix',
                     notFoundPageUrl: './404.html'/*,
-                    baseUrl: base + selectedArchive.file.name + '/',
+                    baseUrl: base + encodedZimName + '/',
                     baseUrlHashReplay: false */
                 },
                 topTemplateUrl: './www/topFrame.html'
             }, [zimitMessageChannel.port2]);
         } else {
-            // We put the ZIM filename as a prefix in the URL, so that browser caches are separate for each ZIM file
-            articleContainer.src = '../' + selectedArchive.file.name + '/' + dirEntry.namespace + '/' + encodedUrl;
+            articleContainer.src = articleUrl;
         }
     } else {
         // In jQuery mode, we read the article content in the backend and manually insert it in the iframe
@@ -2812,7 +2809,7 @@ function handlePopoverEvents (ev) {
 // Handles a click on a Zimit link that has been processed by Wombat
 function handleClickOnReplayLink (ev, anchor) {
     var basePath = window.location.href.replace(/^(.*?\/)www\/.*$/, '$1');
-    var pathToZim = basePath + selectedArchive.file.name + '/';
+    var pathToZim = basePath + encodeURIComponent(selectedArchive.file.name) + '/';
     var pseudoNamespace = selectedArchive.zimitPseudoContentNamespace;
     var pseudoDomainPath = (anchor.hostname === window.location.hostname ? selectedArchive.zimitPrefix.replace(/\/$/, '') : anchor.hostname) + anchor.pathname;
     var containingDocDomainPath = anchor.ownerDocument.location.hostname + anchor.ownerDocument.location.pathname;
@@ -2856,7 +2853,6 @@ function handleClickOnReplayLink (ev, anchor) {
         // DEV: CURRENTLY NON-FUNCTION IN KIWIX-JS -- NEEDS FIXING
         return selectedArchive.getDirEntryByPath(zimUrl, null, null, true).then(function (dirEntry) {
             var processDirEntry = function (dirEntry) {
-                var pathToArticleDocumentRoot = document.location.href.replace(/www\/index\.html.*$/, selectedArchive.file.name + '/');
                 var mimetype = dirEntry.getMimetype();
                 // Due to the iframe sandbox, we have to prevent the PDF viewer from opening in the iframe and instead open it in a new tab
                 // Note that some Replay PDFs have html mimetypes, or can be redirects to PDFs, we need to check the URL as well
@@ -2893,7 +2889,7 @@ function handleClickOnReplayLink (ev, anchor) {
                             return readAndDownloadBinaryContent(zimUrl);
                         }
                     } else {
-                        window.open(pathToArticleDocumentRoot + zimUrl, params.windowOpener === 'tab' ? '_blank' : dirEntry.title,
+                        window.open(pathToZim + zimUrl, params.windowOpener === 'tab' ? '_blank' : dirEntry.title,
                             params.windowOpener === 'window' ? 'toolbar=0,location=0,menubar=0,width=800,height=600,resizable=1,scrollbars=1' : null);
                     }
                 } else {
@@ -2901,7 +2897,7 @@ function handleClickOnReplayLink (ev, anchor) {
                     // Handle middle-clicks and ctrl-clicks
                     if (ev.ctrlKey || ev.metaKey || ev.button === 1) {
                         var encodedTitle = encodeURIComponent(dirEntry.getTitleOrUrl());
-                        thisArticleContainer = window.open(pathToArticleDocumentRoot + zimUrl,
+                        thisArticleContainer = window.open(pathToZim + zimUrl,
                             params.windowOpener === 'tab' ? '_blank' : encodedTitle,
                             params.windowOpener === 'window' ? 'toolbar=0,location=0,menubar=0,width=800,height=600,resizable=1,scrollbars=1' : null
                         );
@@ -2920,7 +2916,7 @@ function handleClickOnReplayLink (ev, anchor) {
                         if (selectedArchive.zimType === 'zimit2') {
                             // Since we know the URL works, normalize the href (this is needed for zimit2 relative links)
                             // NB We mustn't do this for zimit classic because it breaks wombat rewriting of absolute links!
-                            anchor.href = pathToArticleDocumentRoot + zimUrl;
+                            anchor.href = pathToZim + zimUrl;
                         }
                         anchor.click();
                         // Poll spinner with abbreviated title
@@ -3220,7 +3216,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
     // with the correct namespace (this works for old-style -,I,J namespaces and for new-style C namespace)
     var newBlock;
     var assetZIMUrlEnc;
-    var indexRoot = window.location.pathname.replace(/[^/]+$/, '') + encodeURI(selectedArchive.file.name) + '/';
+    var indexRoot = window.location.pathname.replace(/[^/]+$/, '') + encodeURIComponent(selectedArchive.file.name) + '/';
     htmlArticle = htmlArticle.replace(regexpTagsWithZimUrl, function (match, blockStart, equals, quote, relAssetUrl, querystring, blockClose) {
         // Don't process data URIs (yet)
         if (/data:image/i.test(relAssetUrl)) return match;
@@ -3418,14 +3414,13 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 anchor.articleisloading = true;
                 anchorParameter = href.match(/#([^#;]+)$/);
                 anchorParameter = anchorParameter ? anchorParameter[1] : '';
-                var indexRoot = window.location.pathname.replace(/[^/]+$/, '') + encodeURI(selectedArchive.file.name) + '/';
-                var zimRoot = indexRoot.replace(/^.+?\/www\//, '/');
                 var zimUrl = href;
                 // var zimUrlFullEncoding;
                 // Some URLs are incorrectly given with spaces at the beginning and end, so we remove these
                 zimUrl = zimUrl.replace(/^\s+|\s+$/g, '');
                 if (/zimit/.test(params.zimType)) {
                     // Deal with root-relative URLs in zimit ZIMs
+                    var zimRoot = indexRoot.replace(/^.+?\/www\//, '/');
                     if (!zimUrl.indexOf(indexRoot)) { // If begins with indexRoot
                         zimUrl = zimUrl.replace(indexRoot, '').replace('#' + anchorParameter, '');
                     } else if (!zimUrl.indexOf(zimRoot)) { // If begins with zimRoot
