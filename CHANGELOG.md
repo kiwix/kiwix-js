@@ -25,6 +25,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: Redirects to articles whose title contains a question mark or percent sign now work
 * FIX: A title search now starts when text is entered without a key press (e.g. by pasting)
 * FIX: Spaces typed before a title search are now ignored
+* FIX: The language code shown when translations cannot be loaded is now always displayed as plain text
 
 ### Interim update Kiwix JS v4.4.2
 
