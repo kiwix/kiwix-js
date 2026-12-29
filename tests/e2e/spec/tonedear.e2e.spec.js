@@ -298,6 +298,11 @@ function runTests (driver, modes, keepDriver) {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
                     return;
                 }
+                // Without full-text search (e.g. in IE mode), the list may not be updated again after a result is selected
+                if (!(await driver.executeScript('return /^fulltext/.test(params.searchProvider);'))) {
+                    console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped because full-text search is not available:');
+                    this.skip();
+                }
                 // The updates can follow each other too quickly for a key press sent by the driver, so the page presses the down arrow
                 // itself as soon as there is a second result, and then counts the updates that follow
                 await driver.executeScript(function () {
