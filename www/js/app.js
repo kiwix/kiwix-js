@@ -268,7 +268,7 @@ function getDefaultLanguageAndTranslateApp () {
     translateUI.translateApp(languageCode)
         .catch(function (err) {
             if (languageCode !== 'en') {
-                var message = '<p>We cannot load the translation strings for language code <code>' + languageCode + '</code>';
+                var message = '<p>We cannot load the translation strings for language code <code>' + util.escapeHtml(languageCode) + '</code>';
                 // if (/^file:\/\//.test(window.location.href)) {
                 //     message += ' because you are accessing Kiwix from the file system. Try using a web server instead';
                 // }
