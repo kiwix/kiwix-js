@@ -7,12 +7,17 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 ## Unreleased
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
+* ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
+* ENHANCEMENT: New option in Configuration (off by default) to remember the articles recently visited in each archive (a separate list for each of the last 10 archives used), which are listed when the user clicks in the empty search field. The privacy policy has been updated to explain this
 * FIX: Headings that contain angle brackets (e.g. `Uppercase<StringType>` in DevDocs archives) are now shown in full in the Table of Contents
 * FIX: The Table of Contents now shows for classic Zimit archives in ServiceWorker mode, where the article is displayed in a nested iframe
 * FIX: The Table of Contents no longer fails to open on a classic Zimit page reached by navigation before the page has been scrolled
 * FIX: The Table of Contents now closes when a new article loads, instead of staying open with the previous article's headings
 * FIX: Clicking an entry in the Table of Contents no longer adds an entry to the browser's history, so Back and Forward move by one article
 * FIX: Article titles that contain angle brackets (e.g. `<video>` in Stack Exchange archives) are now shown in full in the search results
+* FIX: Links and images in popover previews whose ZIM path contains a `?` or `#` (e.g. an article titled "What Is Love?") no longer open "not found" in ServiceWorker mode
+* FIX: The preview of a full-text search result no longer ends with part of an HTML tag (e.g. `pointer<...`), and now fills the width of its line
+* FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
 
 ### Interim update Kiwix JS v4.4.2
 

@@ -24,6 +24,7 @@
 import { By, Key, until, WebDriver, Select } from 'selenium-webdriver';
 import assert from 'assert';
 import paths from '../paths.js';
+import waitInArticleFrame from '../article-frame.js';
 import fs from 'fs';
 
 /* global describe, it, process */
@@ -235,6 +236,24 @@ function runTests (driver, modes, keepDriver) {
                 }
             });
 
+            if (mode === 'serviceworker') {
+                it('Returns the last four bytes of a ZIM entry for a suffix range', async function () {
+                    if (!serviceWorkerAPI) this.skip();
+                    // Older drivers do not wait for a Promise returned by executeScript, and may have no default script timeout
+                    await driver.manage().setTimeouts({ script: 10000 });
+                    const result = await driver.executeAsyncScript(function (done) {
+                        fetch('../gutenberg_ro_all_2023-08.zim/C/11756_cover_image.jpg', {
+                            headers: { Range: 'bytes=-4' }
+                        }).then(function (response) {
+                            return response.arrayBuffer().then(function (buffer) {
+                                done([response.status, response.headers.get('Content-Range'), response.headers.get('Content-Length'), Array.from(new Uint8Array(buffer))]);
+                            });
+                        });
+                    });
+                    assert.deepStrictEqual(result, [206, 'bytes 5124-5127/5128', '4', [0x12, 0x41, 0xff, 0xd9]]);
+                });
+            }
+
             it('Sorting books by popularity', async function () {
                 if (isJqueryMode) {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped:');
@@ -267,7 +286,6 @@ function runTests (driver, modes, keepDriver) {
                 // We switch to default Content and back to Iframe in case we are retrying the test
                 await driver.switchTo().defaultContent();
                 await driver.switchTo().frame('articleContent');
-                let firstBookName = '';
                 const alphaSort = await driver.wait(
                     until.elementLocated(By.id('alpha_sort')),
                     10000
@@ -280,7 +298,7 @@ function runTests (driver, modes, keepDriver) {
                 await driver.sleep(4000);
 
                 const bookList = await driver.wait(until.elementsLocated(By.className('table-title')), 1500)
-                firstBookName = await bookList[0].getText();
+                const firstBookName = await bookList[0].getText();
                 // get the text of first result and check if it is the same as expected
                 assert.equal(firstBookName, 'Creierul, O Enigma Descifrata');
             });
@@ -345,7 +363,7 @@ function runTests (driver, modes, keepDriver) {
                 await searchBox.sendKeys('Poezii.35323.html');
                 // checks if the autocomplete list is displayed has one element
                 // waits until autocomplete list is displayed (might take a second)
-                let searchListCount = 0
+                let searchListCount;
                 try {
                     const searchList = await driver.wait(until.elementsLocated(By.xpath('//*[@id="articleList"]/a')), 3000);
                     searchListCount = searchList.length;
@@ -469,10 +487,11 @@ function runTests (driver, modes, keepDriver) {
                 const searchList = await driver.wait(until.elementsLocated(By.xpath('//*[@id="articleList"]/a')), 1500);
                 await searchList[0].click();
                 // await searchBox.clear();
-                // if title is not loaded in next 4 seconds then return empty string and fail test
-                await driver.switchTo().frame('articleContent');
-                // click on the download button
-                await driver.wait(until.elementLocated(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]')), 1500);
+                // wait for the download button, and click on it
+                await waitInArticleFrame(driver, async function () {
+                    const buttons = await driver.findElements(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]'));
+                    return buttons.length > 0;
+                }, 5000, 'EPUB download button not found within timeout');
                 await driver.executeScript('document.querySelector("#content > div > div.pure-u-1.pure-u-md-1-2.bibrec.sidedimg > div.cover-detail.icons-footer > a:nth-child(2)").click()');
                 // const downloadButton = await driver.wait(until.elementIsEnabled(driver.findElement(By.xpath('//*[@id="content"]/div/div[2]/div[5]/a[2]'))), 1500);
                 // await downloadButton.click();

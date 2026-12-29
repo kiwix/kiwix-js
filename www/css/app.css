@@ -116,11 +116,15 @@
 .snippet-header {
     cursor: pointer;
     padding-left: 2em;
+    padding-right: 1.1em;
     background-color: #f8f9fa;
     border-left: 3px solid #dee2e6;
     font-size: 0.9em;
     color: #6c757d;
     transition: background-color 0.2s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .snippet-header:hover,
@@ -152,7 +156,7 @@
     border-top: 1px solid #dee2e6;
     max-height: 200px;
     overflow-y: auto;
-    transition: max-height 0.3s ease, opacity 0.3s ease;
+    transition: max-height 0.3s ease, opacity 0.3s ease, visibility 0.3s ease;
 }
 
 .snippet-content.collapsed {
@@ -161,6 +165,7 @@
     padding-bottom: 0;
     opacity: 0;
     overflow: hidden;
+    visibility: hidden;
 }
 
 .snippet-content.collapsed {
