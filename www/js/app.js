@@ -3893,7 +3893,7 @@ function goToArticle (path, download, contentType, isLandingPage) {
         } else if (download || /\/(epub|pdf|zip|.*opendocument|.*officedocument|tiff|mp4|webm|mpeg|mp3|octet-stream)\b/i.test(mimetype)) {
             // We are downloading a file rather than displaying an article, so any chain of HTML redirects ends here
             htmlRedirectHops = 0;
-            download = true;
+            download = typeof download === 'string' && download.trim() ? download : true;
             selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
                 uiUtil.displayFileDownloadAlert(path, download, mimetype, content);
             });
