@@ -78,7 +78,7 @@
 }
 
 /* Results carry dir="auto"; align each by its own direction instead of Bootstrap's body { text-align: left } */
-#articleList a.list-group-item, .snippet-content {
+#articleList a.list-group-item, .snippet-header, .snippet-content {
     text-align: start;
 }
 
@@ -119,6 +119,11 @@
     padding-right: 1.1em;
     background-color: #f8f9fa;
     border-left: 3px solid #dee2e6;
+    /* Logical equivalents, so a right-to-left header mirrors; browsers without them keep the physical values above */
+    padding-inline-start: 2em;
+    padding-inline-end: 1.1em;
+    border-inline-start: 3px solid #dee2e6;
+    border-inline-end: none;
     font-size: 0.9em;
     color: #6c757d;
     transition: background-color 0.2s ease;
@@ -137,8 +142,15 @@
 .snippet-indicator {
     display: inline-block;
     margin-right: 8px;
+    margin-inline-start: 0;
+    margin-inline-end: 8px;
     transition: transform 0.2s ease;
     font-size: 0.8em;
+}
+
+/* Point the collapsed arrow towards the text in a right-to-left header; the expanded rule below still points it down */
+.snippet-header:dir(rtl) .snippet-indicator {
+    transform: scaleX(-1);
 }
 
 .snippet-header[aria-expanded="true"] .snippet-indicator {
@@ -151,8 +163,12 @@
 
 .snippet-content {
     padding: 0.25em 1em 1em 2em;
+    padding-inline-start: 2em;
+    padding-inline-end: 1em;
     background-color: #fff;
     border-left: 3px solid #dee2e6;
+    border-inline-start: 3px solid #dee2e6;
+    border-inline-end: none;
     border-top: 1px solid #dee2e6;
     max-height: 200px;
     overflow-y: auto;

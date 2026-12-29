@@ -1974,6 +1974,9 @@ function createSnippetElements(entriesArray, links, length) {
             snippetHeader.tabIndex = 0;
             snippetHeader.setAttribute('data-target', snippetId);
             snippetHeader.setAttribute('aria-expanded', 'false');
+            // On the header rather than the preview, so the arrow and the ellipsis follow the text direction. The arrow is
+            // a neutral character, so the preview text decides it. As an attribute: setting the dir property to 'auto' throws in IE11
+            snippetHeader.setAttribute('dir', 'auto');
             
             var indicator = document.createElement('span');
             indicator.className = 'snippet-indicator';
@@ -1981,8 +1984,6 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
-            // As an attribute: setting the dir property to 'auto' throws in IE11
-            preview.setAttribute('dir', 'auto');
             // The whole snippet goes in the preview, and CSS cuts it to one line with an ellipsis, because cutting the HTML itself
             // could split a tag or an entity and show part of it as text [kiwix-js #1635]
             preview.innerHTML = dirEntry.snippet;
