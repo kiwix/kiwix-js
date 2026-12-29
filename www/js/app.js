@@ -208,6 +208,10 @@ function resizeIFrame () {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
+    // The File System Access picker only allows selecting one file, so use the singular label when it is in use
+    if (params.isFileSystemApiSupported) {
+        document.getElementById('archiveFilesLblText').setAttribute('data-i18n', 'home-btn-fileselect-singular');
+    }
     getDefaultLanguageAndTranslateApp();
     uiUtil.applyArticleZoom();
     resizeIFrame();
@@ -272,7 +276,7 @@ function getDefaultLanguageAndTranslateApp () {
     return translateUI.translateApp(languageCode)
         .catch(function (err) {
             if (languageCode !== 'en') {
-                var message = '<p>We cannot load the translation strings for language code <code>' + languageCode + '</code>';
+                var message = '<p>We cannot load the translation strings for language code <code>' + util.escapeHtml(languageCode) + '</code>';
                 // if (/^file:\/\//.test(window.location.href)) {
                 //     message += ' because you are accessing Kiwix from the file system. Try using a web server instead';
                 // }
@@ -2972,21 +2976,7 @@ function handleClickOnReplayLink (ev, anchor) {
         uiUtil.warnAndOpenExternalLinkInNewTab(ev, anchor);
         return;
     }
-    var zimUrl;
-    // If it starts with the path to the ZIM file, then we are dealing with an untransformed absolute local ZIM link
-    if (!anchor.href.indexOf(pathToZim)) {
-        zimUrl = anchor.href.replace(pathToZim, '');
-    // If it is the same as the pseudoDomainPath, then we are dealing with an untransformed pseuodo relative link that looks like an absolute https:// link
-    // (this probably only applies to zimit2 without Wombat)
-    } else if (anchor.href.replace(/^[^:]+:\/\//, '') === pseudoDomainPath && /\.zim\/[CA]\//.test(anchor.href)) {
-        zimUrl = anchor.href.replace(/^(?:[^.]|\.(?!zim\/[CA]\/))+\.zim\//, '');
-    } else {
-        zimUrl = pseudoNamespace + pseudoDomainPath + anchor.search;
-    }
-    // It is necessary to fully decode zimit2, as these archives follow OpenZIM spec
-    if (params.zimType === 'zimit2') {
-        zimUrl = decodeURIComponent(zimUrl);
-    }
+    var zimUrl = uiUtil.getReplayLinkZimUrl(anchor, pathToZim, pseudoNamespace, pseudoDomainPath, selectedArchive, params.zimType);
     // We need to test the ZIM link
     if (zimUrl) {
         ev.preventDefault();
