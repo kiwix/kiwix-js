@@ -727,7 +727,7 @@ function verifyPermission (fileHandle, withWrite) {
  * @returns {Promise<FileSystemFileHandle>} A Promise for a FileHandle object representing the downloaded file
  */
 function downloadArchiveToPickedFolder (archiveName, archiveUrl, callback) {
-    archiveUrl = archiveUrl || params.kiwixDownloadLink + archiveName;
+    archiveUrl = archiveUrl || params.kiwixDownloadLink + encodeURIComponent(archiveName);
     if (params.pickedFolder && params.pickedFolder.getFileHandle) {
         return verifyPermission(params.pickedFolder, true).then(function (permission) {
             if (permission) {

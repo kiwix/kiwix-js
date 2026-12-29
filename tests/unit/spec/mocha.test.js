@@ -107,6 +107,23 @@ describe('Utils', function () {
         });
     });
 
+    it('Keep #, ? and % in ZIM filenames and article paths in ServiceWorker mode', function () {
+        const entry = { namespace: 'C', url: 'folder/Home #1?.html' };
+        const cases = [
+            ['Books.zim', 'Books.zim'],
+            ['Books #1.zim', 'Books%20%231.zim'],
+            ['Books ?1.zim', 'Books%20%3F1.zim'],
+            ['Books %23.zim', 'Books%20%2523.zim'],
+            ['Café #2?.zim', 'Caf%C3%A9%20%232%3F.zim']
+        ];
+        cases.forEach(([filename, encodedName]) => {
+            const url = new URL(uiUtil.getZimArticlePath(filename, entry), 'https://example.org/dist/');
+            expect(url.pathname).to.equal('/dist/' + encodedName + '/C/folder/Home%20%231%3F.html');
+            expect(url.search).to.equal('');
+            expect(url.hash).to.equal('');
+        });
+    });
+
     it('Resolve nested relative ZIM URLs and ignore query strings and fragments', function () {
         const url = '../../../I/im%C3%A1gen.png?size=large#preview';
         const base = 'A/subdir1/subdir2/article.html';

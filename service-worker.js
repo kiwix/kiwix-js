@@ -574,11 +574,11 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
         var pathname = typeof urlObjectOrString === 'string' ? urlObjectOrString : urlObjectOrString.pathname;
         // Note that titles may contain bare question marks or hashes, so we must use only the pathname without any URL parameters.
         // Be sure that you haven't encoded any querystring along with the URL (Zimit files, however, require encoding of the querystring)
-        var barePathname = decodeURIComponent(pathname);
-        var partsOfZIMUrl = regexpZIMUrlWithNamespace.exec(barePathname);
-        var prefix = partsOfZIMUrl ? partsOfZIMUrl[1] : '';
+        // Keep the filename encoded for Response.redirect, but send the original name to app.js.
+        var partsOfZIMUrl = regexpZIMUrlWithNamespace.exec(pathname);
+        var encodedPrefix = partsOfZIMUrl ? partsOfZIMUrl[1] : '';
         var nameSpace = partsOfZIMUrl ? partsOfZIMUrl[2] : '';
-        var title = partsOfZIMUrl ? partsOfZIMUrl[3] : barePathname;
+        var title = decodeURIComponent(partsOfZIMUrl ? partsOfZIMUrl[3] : pathname);
         var anchorTarget = '';
         var uriComponent = '';
         if (typeof urlObjectOrString === 'object') {
@@ -586,7 +586,7 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
             uriComponent = urlObjectOrString.search.replace(/\?kiwix-display/, '');
         }
         var titleWithNameSpace = nameSpace + '/' + title;
-        var zimName = prefix.replace(/\/$/, '');
+        var zimName = decodeURIComponent(encodedPrefix.replace(/\/$/, ''));
 
         // console.debug('[SW] Asking app.js for ' + titleWithNameSpace + ' from ' + zimName + '...');
 
@@ -676,7 +676,7 @@ function fetchUrlFromZIM (urlObjectOrString, range, event/*, expectedHeaders*/) 
                 resolve(httpResponse);
             } else if (msgPortEvent.data.action === 'sendRedirect') {
                 console.debug('[SW] Redirecting to ' + msgPortEvent.data.redirectUrl);
-                resolve(Response.redirect(prefix + msgPortEvent.data.redirectUrl));
+                resolve(Response.redirect(encodedPrefix + msgPortEvent.data.redirectUrl));
             } else {
                 reject(msgPortEvent.data, titleWithNameSpace);
             }

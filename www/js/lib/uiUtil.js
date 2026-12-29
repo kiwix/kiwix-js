@@ -700,6 +700,18 @@ function removeUrlParameters (url) {
 }
 
 /**
+ * Builds the ServiceWorker path for an article, relative to the app root.
+ * @param {String} filename The original ZIM filename
+ * @param {Object} dirEntry The article's directory entry
+ * @returns {String} The URL path with each segment encoded
+ */
+function getZimArticlePath (filename, dirEntry) {
+    // Keep slashes between article path segments so relative links work (#498).
+    var encodedUrl = dirEntry.url.replace(/[^/]+/g, encodeURIComponent);
+    return encodeURIComponent(filename) + '/' + dirEntry.namespace + '/' + encodedUrl;
+}
+
+/**
  * Derives the URL.pathname from a relative or semi-relative URL using the given base ZIM URL
  *
  * @param {String} url The (URI-encoded) URL to convert (e.g. "Einstein", "../Einstein",
@@ -2105,6 +2117,7 @@ export default {
     getDataUriFromUint8Array: getDataUriFromUint8Array,
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
+    getZimArticlePath: getZimArticlePath,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
     getReplayLinkZimUrl: getReplayLinkZimUrl,
     setUpTOC: setUpTOC,
