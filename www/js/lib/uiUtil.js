@@ -216,7 +216,10 @@ function HeadingsTOC (articleDoc) {
     * @returns {void}
 */
 function setUpTOC () {
-    const innerDoc = articleContainer ? (articleContainer.contentDocument || articleContainer.contentWindow.document) : null;
+    // Don't read the document through articleContainer: scroller() may have left it pointing at a #replay_iframe that the
+    // ReplayWorker has since replaced, whose document is null (#1572). getArticleDocument() looks up the current article
+    // document each time, including the nested #replay_iframe used for classic Zimit articles in ServiceWorker mode
+    const innerDoc = getArticleDocument();
 
     if (!innerDoc) {
         console.warn('null articleContainer');
@@ -226,25 +229,29 @@ function setUpTOC () {
     const tableOfContents = new HeadingsTOC(innerDoc);
     const headings = tableOfContents.getHeadingObjects();
 
-    let dropupHtml = '';
-    headings.forEach(function (heading) {
-        if (/^h1$/i.test(heading.tagName)) {
-            dropupHtml += '<li class="toc-item-h1" ><a href="#" data-heading-id="' + heading.id + '">' + heading.textContent + '</a></li>';
-        } else if (/^h2$/i.test(heading.tagName)) {
-            dropupHtml += '<li class="toc-item-h2" ><a href="#" data-heading-id="' + heading.id + '">' + heading.textContent + '</a></li>';
-        } else if (/^h3$/i.test(heading.tagName)) {
-            dropupHtml += '<li class="toc-item-h3" ><a href="#" data-heading-id="' + heading.id + '">' + heading.textContent + '</a></li>';
-        } else if (/^h4$/i.test(heading.tagName)) {
-            dropupHtml += '<li class="toc-item-h4" ><a href="#" data-heading-id="' + heading.id + '">' + heading.textContent + '</a></li>';
-        }
-        // Skip smaller headings (if there are any) to avoid making list too long
-    });
     const ToCList = document.getElementById('ToCList');
     ToCList.style.maxHeight = ~~(window.innerHeight * 0.75) + 'px';
-    ToCList.innerHTML = dropupHtml;
+    ToCList.innerHTML = '';
+    headings.forEach(function (heading) {
+        // Skip smaller headings (if there are any) to avoid making list too long
+        if (!/^h[1-4]$/i.test(heading.tagName)) return;
+        // Build the entries with DOM methods rather than an HTML string, so that heading text such as
+        // "Uppercase<StringType>" is shown as typed, and is not parsed as markup in the app's document
+        const listItem = document.createElement('li');
+        listItem.className = 'toc-item-' + heading.tagName.toLowerCase();
+        const link = document.createElement('a');
+        link.href = '#';
+        link.dataset.headingId = heading.id;
+        link.textContent = heading.textContent;
+        listItem.appendChild(link);
+        ToCList.appendChild(listItem);
+    });
     Array.from(ToCList.getElementsByTagName('a'))
         .forEach(function (listElement) {
-            listElement.addEventListener('click', function () {
+            listElement.addEventListener('click', function (event) {
+                // Don't let the browser follow href="#", which would add an entry to the history on every click,
+                // so that the next Back or Forward would only return to that entry instead of changing article
+                event.preventDefault();
                 const sectionEle = innerDoc.getElementById(this.dataset.headingId)
 
                 const sectionsToOpen = getParentSections(sectionEle); // get all parents which are 'section' or 'details'
@@ -461,7 +468,7 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
                 document.getElementById('hideOption').removeEventListener('click', hideConfirm);
                 modal.removeEventListener('click', close);
                 document.getElementsByClassName('modal-dialog')[0].removeEventListener('click', stopOutsideModalClick);
-                modal.removeEventListener('keyup', keyHandler);
+                modal.removeEventListener('keydown', keyHandler);
             };
 
             // function to call when modal is closed
@@ -482,15 +489,14 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
                 e.stopPropagation();
             };
             var keyHandler = function (e) {
-                if (/Enter/.test(e.key)) {
-                    // We need to focus before clicking the button, because the handler above is based on document.activeElement
-                    if (isConfirm) {
-                        document.getElementById('approveConfirm').focus();
-                        document.getElementById('approveConfirm').click();
-                    } else {
-                        document.getElementById('closeMessage').focus();
-                        document.getElementById('closeMessage').click();
-                    }
+                // The keyup and repeats from the key that opened the dialog can reach it after focus moves (#1649).
+                if (e.repeat) return;
+                // Let focused buttons and links handle Enter themselves.
+                if (e.key === 'Enter' && e.target === modal) {
+                    e.preventDefault();
+                    const button = document.getElementById(isConfirm ? 'approveConfirm' : 'closeMessage');
+                    button.focus();
+                    button.click();
                 } else if (/Esc/.test(e.key)) {
                     document.getElementById('modalCloseBtn').focus();
                     document.getElementById('modalCloseBtn').click();
@@ -507,8 +513,7 @@ function systemAlert (message, label, isConfirm, declineConfirmLabel, approveCon
             modal.addEventListener('click', close);
             document.getElementsByClassName('modal-dialog')[0].addEventListener('click', stopOutsideModalClick);
 
-            modal.addEventListener('keyup', keyHandler);
-            // Set focus to the first focusable element inside the modal
+            modal.addEventListener('keydown', keyHandler);
             modal.focus();
         });
     });
@@ -720,6 +725,34 @@ function deriveZimUrlFromRelativeUrl (url, base) {
 }
 
 /**
+ * Constructs a directory-entry key for a replay link.
+ *
+ * @param {HTMLAnchorElement} anchor The clicked link
+ * @param {String} pathToZim The absolute URL prefix for the selected archive
+ * @param {String} pseudoNamespace The archive's content namespace prefix
+ * @param {String} pseudoDomainPath The replay-facing host and path
+ * @param {ZIMArchive} archive The selected archive
+ * @param {String} zimType The current global archive type used to decide whether to decode the key
+ * @returns {String} The directory-entry key
+ */
+function getReplayLinkZimUrl (anchor, pathToZim, pseudoNamespace, pseudoDomainPath, archive, zimType) {
+    var zimUrl;
+    // A local archive URL already contains its namespace and complete entry path.
+    if (!anchor.href.indexOf(pathToZim)) {
+        zimUrl = anchor.href.replace(pathToZim, '');
+    // Some Zimit2 links expose the archive URL without the local origin.
+    } else if (anchor.href.replace(/^[^:]+:\/\//, '') === pseudoDomainPath && /\.zim\/[CA]\//.test(anchor.href)) {
+        zimUrl = anchor.href.replace(/^(?:[^.]|\.(?!zim\/[CA]\/))+\.zim\//, '');
+    } else {
+        var replayMarker = archive.zimType === 'zimit2' && archive.zimitPrefix === '-/' &&
+            pseudoDomainPath.indexOf('-/') !== 0 ? archive.zimitPrefix : '';
+        zimUrl = pseudoNamespace + replayMarker + pseudoDomainPath + anchor.search;
+    }
+    // Zimit2 directory entries use decoded paths.
+    return zimType === 'zimit2' ? decodeURIComponent(zimUrl) : zimUrl;
+}
+
+/**
  * Displays a Bootstrap warning alert with information about how to access content in a ZIM with unsupported active UI
  */
 var activeContentWarningSetup = false;
@@ -883,6 +916,31 @@ function checkServerIsAccessible (imageSrc, onSuccess, onError) {
     image.onload = onSuccess;
     image.onerror = onError;
     image.src = imageSrc;
+}
+
+// The app's own window title, and the observer that watches the displayed article's title
+const appTitle = document.title || 'Kiwix';
+let articleTitleObserver = null;
+
+/**
+ * Sets the window title to "Article title - Kiwix" in a browser tab or extension [kiwix-js #280]
+ * Packaged apps and the installed PWA keep the app's own title
+ * @param {Document} doc The document of the loaded article
+ */
+function setWindowTitle (doc) {
+    if (articleTitleObserver) articleTitleObserver.disconnect();
+    articleTitleObserver = null;
+    if (!/^(https?|moz-extension|chrome-extension):$/.test(window.location.protocol) ||
+        window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return;
+    var updateTitle = function () {
+        document.title = doc && doc.title ? doc.title + ' - ' + appTitle : appTitle;
+    };
+    updateTitle();
+    // Some archives (e.g. Zimit) change the title without loading a new page
+    if (doc && doc.head && typeof MutationObserver !== 'undefined') {
+        articleTitleObserver = new MutationObserver(updateTitle);
+        articleTitleObserver.observe(doc.head, { childList: true, subtree: true, characterData: true });
+    }
 }
 
 /**
@@ -1862,6 +1920,36 @@ function handleTitleClick(event, findDirEntryCallback) {
 }
 
 /**
+ * Creates the links of the search results list. Titles are set as text, so that a title containing angle brackets
+ * (e.g. `<video>`) is shown in full instead of being parsed as HTML [kiwix-js #1610]
+ * @param {Array} entriesArray Array of directory entries
+ * @param {Number} length Number of items to process
+ * @returns {DocumentFragment} A fragment containing one link per directory entry
+ */
+function createArticleListLinks (entriesArray, length) {
+    var fragment = document.createDocumentFragment();
+    for (var i = 0; i < length; i++) {
+        var dirEntry = entriesArray[i];
+        var link = document.createElement('a');
+        link.setAttribute('href', '#');
+        link.setAttribute('dirEntryId', encodeURIComponent(dirEntry.toStringId()));
+        link.className = i === 0 ? 'list-group-item hover' : 'list-group-item';
+        link.setAttribute('role', 'option');
+        var title = dirEntry.title || dirEntry.getTitleOrUrl();
+        // Make title bold if entry has a snippet
+        if (dirEntry.snippet) {
+            var strong = document.createElement('strong');
+            strong.textContent = title;
+            link.appendChild(strong);
+        } else {
+            link.textContent = title;
+        }
+        fragment.appendChild(link);
+    }
+    return fragment;
+}
+
+/**
  * Creates and inserts snippet elements for search results
  * @param {Array} entriesArray Array of directory entries
  * @param {NodeList} links The article link elements  
@@ -1892,7 +1980,9 @@ function createSnippetElements(entriesArray, links, length) {
             
             var preview = document.createElement('span');
             preview.className = 'snippet-preview';
-            preview.innerHTML = dirEntry.snippet.substring(0, 80) + '...';
+            // The whole snippet goes in the preview, and CSS cuts it to one line with an ellipsis, because cutting the HTML itself
+            // could split a tag or an entity and show part of it as text [kiwix-js #1635]
+            preview.innerHTML = dirEntry.snippet;
             
             snippetHeader.appendChild(indicator);
             snippetHeader.appendChild(preview);
@@ -2016,13 +2106,16 @@ export default {
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
+    getReplayLinkZimUrl: getReplayLinkZimUrl,
     setUpTOC: setUpTOC,
+    closeTOC: closeTOC,
     toggleNavbar: toggleNavbar,
     removeUrlParameters: removeUrlParameters,
     displayActiveContentWarning: displayActiveContentWarning,
     displayFileDownloadAlert: displayFileDownloadAlert,
     checkUpdateStatus: checkUpdateStatus,
     checkServerIsAccessible: checkServerIsAccessible,
+    setWindowTitle: setWindowTitle,
     spinnerDisplay: spinnerDisplay,
     isElementInView: isElementInView,
     removeAnimationClasses: removeAnimationClasses,
@@ -2042,6 +2135,7 @@ export default {
     returnToCurrentPage: returnToCurrentPage,
     fromSection: fromSection,
     handleTitleClick: handleTitleClick,
+    createArticleListLinks: createArticleListLinks,
     createSnippetElements: createSnippetElements,
     toggleSnippet: toggleSnippet,
     attachArticleListEventListeners: attachArticleListEventListeners

@@ -53,7 +53,7 @@
     </head>
     <body role="application">
         <!--Bootstrap modal for alert and confirmation pop up-->
-        <div class="modal fade" id="alertModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel" aria-hidden="true">
+        <div class="modal fade" id="alertModal" tabindex="-1" role="dialog" aria-labelledby="modalLabel" aria-hidden="true">
             <div class="modal-dialog" role="document">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -268,8 +268,7 @@
 
                     <h4 data-i18n="about-privacy-short-title">Short version:</h4>
                     <p data-i18n="about-privacy-short-para1">
-                        Kiwix JS works offline, and does not collect or record any of your personal data. It only remembers your browsing history for the duration of a session
-                        (for the purpose of returning to previously viewed pages). This history is lost on exiting the app and is not recorded in any way.
+                        Kiwix JS works offline, and does not collect or record any of your personal data. By default it only remembers your browsing history for the duration of a session (for the purpose of returning to previously viewed pages), and this history is lost on exiting the app. If you turn on the optional setting to remember recently visited articles in Configuration, the app also keeps a list of the titles of the articles you open in each archive. This list is stored only on your device, and it is deleted when you turn the setting off or clear the history.
                     </p>
                     
                     <h4 data-i18n="about-privacy-long-title">Longer version:</h4>
@@ -474,7 +473,8 @@
                             <span id="persistentMessage"></span>
                         </div>
                         <div class="dropdown" style="float:right">
-                            <select class="form-control" tabindex="4" id="languageSelector" name="languageSelector" aria-labelledby="languageSelector">
+                            <label for="languageSelector" class="sr-only" data-i18n="configure-language-selector-default">Language</label>
+                            <select class="form-control" tabindex="4" id="languageSelector" name="languageSelector">
                                 <option data-i18n="configure-language-selector-default" selected class="dropdown-item" href="#" value="default">Language</a>
                                 <option class="dropdown-item" href="#" value="en">English</a>
                                 <option class="dropdown-item" href="#" value="fr">Français</a>
@@ -495,7 +495,7 @@
                                 <label tabindex="5" id="archiveFilesLbl" class="btn btn-light custom-file-upload">
                                     <input type="file" id="archiveFiles" multiple class="btn" 
                                         accept="application/octet-stream,.zim,.zimaa,.zimab,.zimac,.zimad,.zimae,.zimaf,.zimag,.zimah,.zimai,.zimaj,.zimak,.zimal,.zimam,.ziman,.zimao,.zimap,.zimaq,.zimar,.zimas,.zimat,.zimau,.zimav,.zimaw,.zimax,.zimay,.zimaz,.zimba,.zimbb,.zimbc,.zimbd,.zimbe,.zimbf,.zimbg,.zimbh,.zimbi,.zimbj,.zimbk,.zimbl,.zimbm,.zimbn,.zimbo,.zimbp,.zimbq,.zimbr,.zimbs,.zimbt,.zimbu,.zimbv,.zimbw,.zimbx,.zimby,.zimbz" />
-                                    <span data-i18n="home-btn-fileselect">Select ZIM File(s)</span>
+                                    <span id="archiveFilesLblText" data-i18n="home-btn-fileselect">Select ZIM File(s)</span>
                                 </label>
                                 <label tabindex="6" class="btn btn-light custom-file-upload" id="folderSelect" data-i18n="" style="display: none;" data-i18n="configure-btn-folderselect">
                                     <input type="file" id="archiveFolders" style="display: none;" webkitdirectory="true"/>
@@ -572,7 +572,7 @@
                                     </label>
                                 </div>
                                 <div class="form-group">
-                                    <label data-i18n-tip="configure-display-selectapptheme-tip" title="Allows selection of themes either for the app only, or for the app and the loaded content.">
+                                    <label for="appThemeSelect" data-i18n-tip="configure-display-selectapptheme-tip" title="Allows selection of themes either for the app only, or for the app and the loaded content.">
                                         <span data-i18n="configure-display-selectapptheme"><b>Select app theme</b> (content inversion is experimental):</span>
                                     </label>
                                     <select class="form-control" id="appThemeSelect">
@@ -607,6 +607,13 @@
                                         <option value="175">175%</option>
                                         <option value="200">200%</option>
                                     </select>
+                                </div>
+                                <div class="checkbox">
+                                    <label data-i18n-tip="configure-display-articlehistory-tip" title="Keeps a list of the last 50 articles you opened in each archive, on this device only, for up to 10 archives. Click in the empty search field to see the most recent ones for the loaded archive, up to the maximum number of search results you have chosen. Turning this off, or clicking Clear history, deletes the lists for all archives.">
+                                        <input type="checkbox" name="recordArticleHistory" id="recordArticleHistoryCheck">
+                                        <span data-i18n="configure-display-articlehistory"><b>Remember recently visited articles</b> (<i>shown when you click in the empty search field</i>)</span>
+                                    </label>
+                                    <button type="button" class="btn btn-light btn-sm" id="btnClearArticleHistory" data-i18n="configure-display-articlehistory-clear">Clear history</button>
                                 </div>
                                 <div class="checkbox" id="libzimSearchTypeCheckBox">
                                     <label data-i18n-tip="configure-display-libzimsearchtype-tip" title="If checked, uses libzim fulltext search with snippet previews if available, otherwise just gets fulltext titles. Hover, click or press enter on keyboard to expand the snippet.">
@@ -848,7 +855,7 @@
                 </div>
                 <div id="navigationButtons" class="btn-group btn-block">
                     <div class="dropup">
-                        <button class="btn btn-lg dropdown-toggle col-xs-4" id="dropup"
+                        <button class="btn btn-lg dropdown-toggle col-xs-4" id="dropup" data-i18n-tip="home-btn-toc" title="Table of Contents"
                             aria-haspopup="true" aria-expanded="false" style="font-size: 14px;">
                             <i class="fas fa-list-alt fa-lg"></i>
                         </button>

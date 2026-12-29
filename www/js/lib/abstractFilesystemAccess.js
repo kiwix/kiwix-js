@@ -44,7 +44,7 @@ function StorageFirefoxOS (storage) {
 /**
  * Access the given file.
  * @param {String} path absolute path to the file
- * @return {Promise} Promise which is resolved with a HTML5 file object and
+ * @returns {Promise<File>} Promise which is resolved with a HTML5 file object and
  *         rejected with an error message.
  */
 StorageFirefoxOS.prototype.get = function (path) {
@@ -62,7 +62,7 @@ var regexpZIMFileName = /\.zim(aa)?$/i;
 
 /**
  * Searches for archive files or directories.
- * @return {Promise} Promise which is resolved with an array of
+ * @returns {Promise<Array<string>>} Promise which is resolved with an array of
  *         paths and rejected with an error message.
  */
 StorageFirefoxOS.prototype.scanForArchives = function () {
@@ -113,23 +113,21 @@ function updateZimDropdownOptions (files, selectedFile) {
     if (isFireFoxOsNativeFileApiAvailable) return // do nothing let other function handle it
 
     const select = document.getElementById('archiveList');
-    const options = [];
-    let count = 0;
+    const archives = files.filter(fileName => regexpZIMFileName.test(fileName));
+    const count = archives.length;
 
-    // Reset the dropdown to empty, when there are files to show
-    // The placeholder is shown in the HTML when there are no files
-    if (files.length !== 0) {
-        select.innerHTML = '';
-    };
-    // Create a new option for each fileName or for the zimaa part of a split archive
-    files.forEach((fileName) => {
-        if (/\.zim(aa)?$/i.test(fileName)) {
-            options.push(new Option(fileName, fileName));
-            select.appendChild(new Option(fileName, fileName));
-            count++;
-        }
-    });
-    select.value = selectedFile;
+    if (count) {
+        select.options.length = 0;
+        archives.forEach(fileName => select.add(new Option(fileName, fileName)));
+    } else if (!select.querySelector('option:disabled[value=""]')) {
+        const key = 'configure-select-file-first-option';
+        const placeholder = new Option(translateUI.t(key) || 'Pick a file or folder...', '');
+        placeholder.disabled = true;
+        placeholder.setAttribute('data-i18n', key);
+        select.options.length = 0;
+        select.add(placeholder);
+    }
+    select.value = count ? selectedFile : '';
 
     // Set the size of the dropdown to the number of displayed archives or the DROPDOWN_SIZE, whichever is smaller
     // Use count (displayed archives) not files.length (total input files including continuation chunks)
@@ -153,43 +151,27 @@ function updateZimDropdownOptions (files, selectedFile) {
 
 /**
  * Refreshes the directory listing from a cached directory handle
- * @returns {Promise<boolean>} True if refresh succeeded, false if no cached directory or permission denied
+ * @returns {Promise<boolean>} True if refreshed, false if no directory or permission, rejects if the directory cannot be read
  */
 async function refreshCachedDirectoryAccess () {
-    return new Promise((resolve) => {
-        cache.idxDB('zimFiles', async function (fileOrDirHandle) {
-            if (!fileOrDirHandle || fileOrDirHandle.kind !== 'directory') {
-                resolve(false);
-                return;
-            }
-            // Check permission
-            const permission = await fileOrDirHandle.queryPermission();
-            if (permission !== 'granted') {
-                // Try to request permission
-                try {
-                    const newPermission = await fileOrDirHandle.requestPermission();
-                    if (newPermission !== 'granted') {
-                        resolve(false);
-                        return;
-                    }
-                } catch (error) { // eslint-disable-line no-unused-vars
-                    // Permission denied or error - using catch for flow control
-                    resolve(false);
-                    return;
-                }
-            }
-            // Re-scan directory
-            const fileNames = [];
-            for await (const entry of fileOrDirHandle.values()) {
-                if (entry.kind === 'file' && /\.zim\w?\w?$/i.test(entry.name)) {
-                    fileNames.push(entry.name);
-                }
-            }
-            settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
-            updateZimDropdownOptions(fileNames, '');
-            resolve(true);
-        });
-    });
+    const directory = await new Promise(resolve => cache.idxDB('zimFiles', resolve));
+    if (!directory || directory.kind !== 'directory') return false;
+    if (await directory.queryPermission() !== 'granted') {
+        try {
+            if (await directory.requestPermission() !== 'granted') return false;
+        } catch {
+            return false;
+        }
+    }
+    const fileNames = [];
+    for await (const entry of directory.values()) {
+        if (entry.kind === 'file' && /\.zim\w?\w?$/i.test(entry.name)) {
+            fileNames.push(entry.name);
+        }
+    }
+    settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+    updateZimDropdownOptions(fileNames, '');
+    return true;
 }
 
 /**
@@ -240,34 +222,28 @@ async function selectFileFromPickerViaFileSystemApi () {
  * @param {string} selectedFilename The name of the file to get back from DB
  * @returns {Promise<Array<File>>} The selected File Object from cache
  */
-function getSelectedZimFromCache (selectedFilename) {
-    return new Promise((resolve, reject) => {
-        cache.idxDB('zimFiles', async function (fileOrDirHandle) {
-            if (!fileOrDirHandle) {
-                return reject(new Error('No file or directory selected'));
+async function getSelectedZimFromCache (selectedFilename) {
+    const fileOrDirHandle = await new Promise(resolve => cache.idxDB('zimFiles', resolve));
+    if (!fileOrDirHandle) {
+        throw new Error('No file or directory selected');
+    }
+    if (await fileOrDirHandle.queryPermission() !== 'granted') {
+        try {
+            await fileOrDirHandle.requestPermission();
+        } catch (error) {
+            throw new Error('Permission denied', { cause: error });
+        }
+    }
+    if (fileOrDirHandle.kind === 'directory') {
+        const files = [];
+        for await (const entry of fileOrDirHandle.values()) {
+            if (util.isPartOfArchive(selectedFilename, entry.name)) {
+                files.push(await entry.getFile());
             }
-            // Request permission if not already granted
-            if ((await fileOrDirHandle.queryPermission()) !== 'granted') {
-                try {
-                    await fileOrDirHandle.requestPermission();
-                } catch (error) {
-                    return reject(new Error('Permission denied', error));
-                }
-            }
-            if (fileOrDirHandle.kind === 'directory') {
-                const files = [];
-                for await (const entry of fileOrDirHandle.values()) {
-                    if (util.isPartOfArchive(selectedFilename, entry.name)) {
-                        files.push(await entry.getFile());
-                    }
-                }
-                resolve(files);
-            } else {
-                const file = await fileOrDirHandle.getFile();
-                resolve([file]);
-            }
-        });
-    });
+        }
+        return files;
+    }
+    return [await fileOrDirHandle.getFile()];
 }
 
 /**
@@ -377,9 +353,13 @@ async function handleFolderOrFileDropViaWebkit (event) {
     var dt = event.dataTransfer;
     var entry = dt.items[0].webkitGetAsEntry();
     if (entry.isFile) {
+        // entry.file() hands the File to a callback, so it must be called (as for the files of a folder below)
+        const file = await new Promise(function (resolve, reject) {
+            entry.file(resolve, reject);
+        });
         settingsStore.setItem('zimFilenames', [entry.name].join('|'), Infinity);
         updateZimDropdownOptions([entry.name], entry.name);
-        return { loadZim: true, files: [entry.file] };
+        return { loadZim: true, files: [file] };
     } else if (entry.isDirectory) {
         var reader = entry.createReader();
         const files = await getFilesFromReader(reader);

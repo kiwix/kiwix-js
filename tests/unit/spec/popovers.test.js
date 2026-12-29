@@ -126,6 +126,18 @@ describe('popovers.js', function () {
         assert.include(tooltips[0].innerHTML, 'Sample lede text for Article_A');
     });
 
+    it('shows a popover after 600ms of keyboard focus without mouse hover', async function () {
+        const link = createAnchor('Article_A');
+        link.focus();
+        popovers.populateKiwixPopoverDiv({ type: 'focus', target: link }, link, { baseUrl: 'A/' }, false, createMockArchive());
+
+        await clock.tickAsync(599);
+        assert.isNull(document.querySelector('.kiwixtooltip'));
+
+        await clock.tickAsync(1);
+        assert.strictEqual(document.querySelector('.kiwixtooltip').anchor, link);
+    });
+
     it('keeps 600ms delay for touch events while using 1200ms for mouse pointerdown', async function () {
         const touchLink = createAnchor('Touch_Article');
         touchLink.touched = true;

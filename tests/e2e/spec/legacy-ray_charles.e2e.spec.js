@@ -27,6 +27,7 @@ import { By, Key, WebDriver, until } from 'selenium-webdriver';
 // import firefox from 'selenium-webdriver/firefox.js';
 import assert from 'assert';
 import paths from '../paths.js';
+import waitInArticleFrame from '../article-frame.js';
 
 // Get the BrowserStack environment variable
 const BROWSERSTACK = !!process.env.BROWSERSTACK_LOCAL_IDENTIFIER;
@@ -290,7 +291,7 @@ function runTests (driver, modes, keepDriver) {
                 await driver.sleep(2000);
 
                 // Check the content of the loaded article
-                let elementText = '';
+                let elementText;
                 try {
                     elementText = await driver.executeScript('return document.getElementById("mwYw").textContent;');
                 } catch (e) {
@@ -321,23 +322,32 @@ function runTests (driver, modes, keepDriver) {
                     console.log('\x1b[33m%s\x1b[0m', '    - Following test skipped because browser does not support css matches:');
                     this.skip();
                 }
+                // Give the article iframe focus from the app, as a user's click or Tab key would. Since Chromium 158, a script
+                // inside a sandboxed iframe cannot move focus into that iframe unless it already has focus, so the focus()
+                // calls below would be ignored. In jQuery mode readArticle() focuses the iframe after the previous test's
+                // navigation, but in SW mode that navigation happens inside the iframe, so nothing has focused it yet
+                await driver.executeScript('document.getElementById("articleContent").contentWindow.focus();');
                 // Switch to iframe
                 await driver.switchTo().frame('articleContent');
-                // Wait for and focus on the link "Hallelujah" with id="mwVw"
-                let link = await driver.wait(until.elementLocated(By.id('mwVw')), 5000, 'Link element mwVw not found');
-                await driver.executeScript('arguments[0].focus();', link);
-                await driver.sleep(2000);
-                // Focus on the next link "A Fool for You" with id="mwWw"
-                await driver.executeScript('document.getElementById("mwWw").focus();');
-                // Wait for the popover to appear with expected text
-                let popover = await driver.wait(async function () {
-                    const tooltip = await driver.executeScript('return document.querySelector(".kiwixtooltip") ? document.querySelector(".kiwixtooltip").outerHTML : null;');
-                    return tooltip && /bluesy/.test(tooltip) ? tooltip : false;
-                }, 10000, 'Popover with "bluesy" text did not appear');
-                // The popover should contain the word "bluesy" (description of style of song)
-                let popoverContainsText = /bluesy/.test(popover);
-                assert.ok(popoverContainsText, 'Popover div with class ".kiwixtooltip" did not have expected text "bluesy"');
-                await driver.switchTo().defaultContent();
+                try {
+                    // Wait for and focus on the link "Hallelujah" with id="mwVw"
+                    let link = await driver.wait(until.elementLocated(By.id('mwVw')), 5000, 'Link element mwVw not found');
+                    await driver.executeScript('arguments[0].focus();', link);
+                    await driver.sleep(2000);
+                    // Focus on the next link "A Fool for You" with id="mwWw"
+                    await driver.executeScript('document.getElementById("mwWw").focus();');
+                    // Wait for the popover to appear with expected text
+                    let popover = await driver.wait(async function () {
+                        const tooltip = await driver.executeScript('return document.querySelector(".kiwixtooltip") ? document.querySelector(".kiwixtooltip").outerHTML : null;');
+                        return tooltip && /bluesy/.test(tooltip) ? tooltip : false;
+                    }, 10000, 'Popover with "bluesy" text did not appear');
+                    // The popover should contain the word "bluesy" (description of style of song)
+                    let popoverContainsText = /bluesy/.test(popover);
+                    assert.ok(popoverContainsText, 'Popover div with class ".kiwixtooltip" did not have expected text "bluesy"');
+                } finally {
+                    // Always leave the iframe, so that a failure here does not make the next test fail too
+                    await driver.switchTo().defaultContent();
+                }
             });
 
             it('Search for Ray Charles in title index and go to article', async function () {
@@ -402,14 +412,12 @@ function runTests (driver, modes, keepDriver) {
                 } catch (e) {
                     // Do nothing
                 }
-                await driver.switchTo().frame('articleContent');
                 // Wait until the article has loaded and check title
-                await driver.sleep(750);
-                await driver.wait(async function () {
-                    const articleTitle = await driver.executeScript('return document.getElementById("titleHeading").innerText');
+                await waitInArticleFrame(driver, async function () {
+                    const articleTitle = await driver.executeScript('var el = document.getElementById("titleHeading"); return el && el.innerText');
                     // console.log('Article title: ' + articleTitle);
                     return articleTitle === 'Ray Charles';
-                }, 10000);
+                }, 10000, 'Ray Charles article did not load within timeout');
                 // Check that the article title is correct
                 const title = await driver.findElement(By.id('titleHeading')).getText();
                 assert.equal('Ray Charles', title);

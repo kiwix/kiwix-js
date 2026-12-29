@@ -6,8 +6,29 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 
 ## Unreleased
 
+* FIX: In Wikimedia ZIMs, link previews now wait 1.2 seconds on mouse hover and 0.6 seconds on keyboard focus or touch. Moving between links no longer leaves overlapping previews on screen.
+
+### Interim update Kiwix JS v4.4.3
+
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
-* FIX: In Wikimedia ZIMs, link preview popovers on desktop now wait 1.2s before appearing (preventing accidental triggers while reading), and overlapping or orphaned popover balloons are prevented
+* ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
+* ENHANCEMENT: New option in Configuration (off by default) to remember the articles recently visited in each archive (a separate list for each of the last 10 archives used), which are listed when the user clicks in the empty search field. The privacy policy has been updated to explain this
+* FIX: The ZIM file selection button now uses singular wording when the browser's File System Access picker only allows one file, while retaining plural wording where multiple files can be selected
+* FIX: Headings that contain angle brackets (e.g. `Uppercase<StringType>` in DevDocs archives) are now shown in full in the Table of Contents
+* FIX: The Table of Contents now shows for classic Zimit archives in ServiceWorker mode, where the article is displayed in a nested iframe
+* FIX: The Table of Contents no longer fails to open on a classic Zimit page reached by navigation before the page has been scrolled
+* FIX: The Table of Contents now closes when a new article loads, instead of staying open with the previous article's headings
+* FIX: Clicking an entry in the Table of Contents no longer adds an entry to the browser's history, so Back and Forward move by one article
+* FIX: Article titles that contain angle brackets (e.g. `<video>` in Stack Exchange archives) are now shown in full in the search results
+* FIX: Links and images in popover previews whose ZIM path contains a `?` or `#` (e.g. an article titled "What Is Love?") no longer open "not found" in ServiceWorker mode
+* FIX: The preview of a full-text search result no longer ends with part of an HTML tag (e.g. `pointer<...`), and now fills the width of its line
+* FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
+* FIX: Links to other pages in recent Zimit archives no longer ask to open an external website
+* FIX: Links to external websites in popover previews no longer open a blank page
+* FIX: Pressing Enter to open a dialog (e.g. for an external link or Reset) no longer confirms it immediately
+* FIX: Redirects to articles whose title contains a question mark or percent sign now work
+* FIX: A title search now starts when text is entered without a key press (e.g. by pasting)
+* FIX: Spaces typed before a title search are now ignored
 
 ### Interim update Kiwix JS v4.4.2
 
