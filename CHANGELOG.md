@@ -19,6 +19,7 @@ Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it 
 * FIX: Links and images in popover previews whose ZIM path contains a `?` or `#` (e.g. an article titled "What Is Love?") no longer open "not found" in ServiceWorker mode
 * FIX: The preview of a full-text search result no longer ends with part of an HTML tag (e.g. `pointer<...`), and now fills the width of its line
 * FIX: A single archive dropped onto the app can be selected again from the archive list in browsers without the File System Access API (e.g. Firefox and Safari)
+* FIX: Empty, truncated or non-ZIM files with a `.zim` extension now show an error instead of opening with no content, and an archive that can still be read but is smaller than expected (e.g. an interrupted download) opens with a warning that some content may be missing
 
 ### Interim update Kiwix JS v4.4.2
 

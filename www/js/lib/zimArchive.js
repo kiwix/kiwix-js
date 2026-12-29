@@ -208,16 +208,17 @@ function ZIMArchive (storage, path, callbackReady, callbackError) {
         if (/.*zim..$/.test(path)) {
             // split archive
             that._searchArchiveParts(storage, path.slice(0, -2)).then(function (fileArray) {
-                createZimfile(fileArray);
+                // Return the Promise, so that an unreadable or truncated archive is reported by the catch below
+                return createZimfile(fileArray);
             }).catch(function (error) {
-                callbackError((translateUI.t('dialog-readsplitzim-error-message') || 'Error reading files in split archive') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
+                callbackError((translateUI.t('dialog-readsplitzim-error-message') || 'Error reading files in split archive') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error && error.message || error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
             });
         } else {
             storage.get(path).then(function (file) {
-                createZimfile([file]);
+                return createZimfile([file]);
             }).catch(function (error) {
-                callbackError((translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error),
+                callbackError((translateUI.t('dialog-readzim-error-message') || 'Error reading ZIM file') + ' ' + util.escapeHtml(path) + '&nbsp;: ' + util.escapeHtml(error && error.message || error),
                     translateUI.t('dialog-readzim-error-title') || 'Error reading archive file(s)');
             });
         }

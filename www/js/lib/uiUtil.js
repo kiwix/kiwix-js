@@ -814,6 +814,23 @@ function hideActiveContentWarning () {
 }
 
 /**
+ * Shows or hides a non-blocking warning that the loaded archive is smaller than expected, so some content may be missing
+ * @param {Boolean} show True to show the warning, false to hide it
+ */
+var incompleteArchiveWarningSetup = false;
+function displayIncompleteArchiveWarning (show) {
+    var incompleteArchiveAlert = document.getElementById('incompleteArchiveAlert');
+    if (!incompleteArchiveAlert) return;
+    incompleteArchiveAlert.style.display = show ? '' : 'none';
+    if (show && !incompleteArchiveWarningSetup) {
+        incompleteArchiveWarningSetup = true;
+        incompleteArchiveAlert.querySelector('button[data-hide]').addEventListener('click', function () {
+            incompleteArchiveAlert.style.display = 'none';
+        });
+    }
+}
+
+/**
  * Displays a Bootstrap alert box at the foot of the page to enable saving the content of the given title to the device's filesystem
  * and initiates download/save process if this is supported by the OS or Browser
  *
@@ -2112,6 +2129,7 @@ export default {
     toggleNavbar: toggleNavbar,
     removeUrlParameters: removeUrlParameters,
     displayActiveContentWarning: displayActiveContentWarning,
+    displayIncompleteArchiveWarning: displayIncompleteArchiveWarning,
     displayFileDownloadAlert: displayFileDownloadAlert,
     checkUpdateStatus: checkUpdateStatus,
     checkServerIsAccessible: checkServerIsAccessible,
