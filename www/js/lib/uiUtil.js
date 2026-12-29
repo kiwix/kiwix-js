@@ -1935,6 +1935,7 @@ function createArticleListLinks (entriesArray, length) {
         link.setAttribute('dirEntryId', encodeURIComponent(dirEntry.toStringId()));
         link.className = i === 0 ? 'list-group-item hover' : 'list-group-item';
         link.setAttribute('role', 'option');
+        link.setAttribute('dir', 'auto');
         var title = dirEntry.title || dirEntry.getTitleOrUrl();
         // Make title bold if entry has a snippet
         if (dirEntry.snippet) {
@@ -1973,6 +1974,9 @@ function createSnippetElements(entriesArray, links, length) {
             snippetHeader.tabIndex = 0;
             snippetHeader.setAttribute('data-target', snippetId);
             snippetHeader.setAttribute('aria-expanded', 'false');
+            // On the header rather than the preview, so the arrow and the ellipsis follow the text direction. The arrow is
+            // a neutral character, so the preview text decides it. As an attribute: setting the dir property to 'auto' throws in IE11
+            snippetHeader.setAttribute('dir', 'auto');
             
             var indicator = document.createElement('span');
             indicator.className = 'snippet-indicator';
@@ -1991,6 +1995,7 @@ function createSnippetElements(entriesArray, links, length) {
             var content = document.createElement('div');
             content.id = snippetId;
             content.className = 'snippet-content collapsed';
+            content.setAttribute('dir', 'auto');
             content.innerHTML = dirEntry.snippet;
             
             // Assemble and insert
