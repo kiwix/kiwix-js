@@ -1107,6 +1107,12 @@ function tabTransitionToSection (toSection, isAnimationRequired = false) {
     // removing any classes that have been added by previous transition
     removeAnimationClasses()
     const from = fromSection();
+    const archiveDetailsHeader = document.getElementById('archiveDetailsHeader');
+    const archiveDetailsContent = document.getElementById('archiveDetailsContent');
+    if (archiveDetailsHeader && archiveDetailsContent && toSection !== 'config') {
+        archiveDetailsHeader.setAttribute('aria-expanded', 'false');
+        archiveDetailsContent.classList.add('collapsed');
+    }
 
     if (isAnimationRequired) {
         if (toSection === 'home') {

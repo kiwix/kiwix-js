@@ -250,6 +250,10 @@ document.getElementById('formArticleSearch').addEventListener('submit', function
     document.getElementById('searchArticles').click();
 });
 
+/**
+ * Gets the app's default (or user-selected) language and translates the UI
+ * @returns {Promise} A Promise that resolves once the translation has been applied
+ */
 function getDefaultLanguageAndTranslateApp () {
     var defaultBrowserLanguage = uiUtil.getBrowserLanguage();
     // DEV: Be sure to add supported language codes here
@@ -269,7 +273,7 @@ function getDefaultLanguageAndTranslateApp () {
     }
     // Use the override language if set, or else use the browser default
     var languageCode = params.overrideBrowserLanguage || defaultBrowserLanguage.base;
-    translateUI.translateApp(languageCode)
+    return translateUI.translateApp(languageCode)
         .catch(function (err) {
             if (languageCode !== 'en') {
                 var message = '<p>We cannot load the translation strings for language code <code>' + util.escapeHtml(languageCode) + '</code>';
@@ -301,7 +305,12 @@ document.getElementById('languageSelector').addEventListener('change', function 
         params.overrideBrowserLanguage = language;
         settingsStore.setItem('languageOverride', language, Infinity);
     }
-    getDefaultLanguageAndTranslateApp();
+    // Wait for the new translation to load, then relabel the whole API Status panel
+    getDefaultLanguageAndTranslateApp().then(function () {
+        refreshAPIStatus();
+    }).catch(function () {
+        // A failed translation has already been reported to the user
+    });
 });
 
 const prefixElement = document.getElementById('prefix');
@@ -588,6 +597,16 @@ document.getElementById('useLibzim').addEventListener('click', function () {
     window.location.reload();
 });
 
+document.getElementById('archiveDetailsHeader').addEventListener('click', function () {
+    toggleArchiveDetails();
+});
+document.getElementById('archiveDetailsHeader').addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' || event.key === ' ' || event.keyCode === 32) {
+        event.preventDefault();
+        toggleArchiveDetails();
+    }
+});
+
 document.getElementById('libzimSearchType').addEventListener('change', function (e) {
     params.libzimSearchType = e.target.checked ? 'searchWithSnippets' : 'search';
     settingsStore.setItem('libzimSearchType', params.libzimSearchType, Infinity);
@@ -852,12 +871,7 @@ function focusPrefixOnHomeKey (event) {
  * */
 async function verifyLoadedArchive (archive) {
     // We construct an HTML element to show the user the alert with the metadata contained in it
-    const metadataLabels = {
-        name: translateUI.t('dialog-metadata-name') || 'Name: ',
-        creator: translateUI.t('dialog-metadata-creator') || 'Creator: ',
-        publisher: translateUI.t('dialog-metadata-publisher') || 'Publisher: ',
-        scraper: translateUI.t('dialog-metadata-scraper') || 'Scraper: '
-    }
+    const metadataLabels = getArchiveMetadataLabels();
 
     const verificationBody = document.createElement('div');
 
@@ -988,6 +1002,53 @@ function checkAndDisplayInjectionModeChangeAlert () {
     params.defaultModeChangeAlertDisplayed = true;
 }
 
+/** Gets the translated labels for the archive metadata fields */
+function getArchiveMetadataLabels () {
+    return {
+        name: translateUI.t('dialog-metadata-name') || 'Name: ',
+        creator: translateUI.t('dialog-metadata-creator') || 'Creator: ',
+        publisher: translateUI.t('dialog-metadata-publisher') || 'Publisher: ',
+        scraper: translateUI.t('dialog-metadata-scraper') || 'Scraper: '
+    };
+}
+
+/** Fills the archive details disclosure in the API Status panel from the loaded archive */
+function refreshArchiveDetails () {
+    var container = document.getElementById('archiveDetailsContainer');
+    if (!container) return;
+    if (!selectedArchive || !selectedArchive.isReady()) {
+        container.style.display = 'none';
+        return;
+    }
+    var metadataLabels = getArchiveMetadataLabels();
+    container.style.display = 'block';
+    // The metadata comes from the archive and can be spoofed, so use textContent
+    document.getElementById('archiveDetailsName').textContent = selectedArchive.name || '-';
+    document.getElementById('archiveDetailsTitle').textContent = (translateUI.t('api-zim-title-label') || 'Title: ') + (selectedArchive.title || '-');
+    document.getElementById('archiveDetailsDescription').textContent = (translateUI.t('api-zim-description-label') || 'Description: ') + (selectedArchive.description || '-');
+    document.getElementById('archiveDetailsLanguage').textContent = (translateUI.t('api-zim-language-label') || 'Language: ') + (selectedArchive.language || '-');
+    document.getElementById('archiveDetailsDate').textContent = (translateUI.t('api-zim-date-label') || 'Date: ') + (selectedArchive.date || '-');
+    // Legacy archives have no article listing, so fall back to the total entry count
+    var articleCount = selectedArchive.file && (selectedArchive.file.articleCount || selectedArchive.file.entryCount);
+    document.getElementById('archiveDetailsArticleCount').textContent = (translateUI.t('api-zim-articlecount-label') || 'Article count: ') + (articleCount || '-');
+    document.getElementById('archiveDetailsCreator').textContent = metadataLabels.creator + (selectedArchive.creator || '-');
+    document.getElementById('archiveDetailsPublisher').textContent = metadataLabels.publisher + (selectedArchive.publisher || '-');
+    document.getElementById('archiveDetailsScraper').textContent = metadataLabels.scraper + (selectedArchive.scraper || '-');
+    // The warning needs innerHTML (the French translation has an HTML entity); the archive values above stay textContent
+    document.getElementById('archiveDetailsWarning').innerHTML = translateUI.t('dialog-metadata-warning') || 'Warning: above data can be spoofed!';
+}
+
+/** Expands or collapses the archive details disclosure */
+function toggleArchiveDetails (expand) {
+    var header = document.getElementById('archiveDetailsHeader');
+    var content = document.getElementById('archiveDetailsContent');
+    if (!header || !content) return;
+    var isExpanded = typeof expand === 'undefined' ? header.getAttribute('aria-expanded') !== 'true' : !!expand;
+    header.setAttribute('aria-expanded', isExpanded ? 'true' : 'false');
+    if (isExpanded) content.classList.remove('collapsed');
+    else content.classList.add('collapsed');
+}
+
 /**
  * Displays or refreshes the API status shown to the user
  */
@@ -1051,6 +1112,7 @@ function refreshAPIStatus () {
         var pwaOriginStatusDiv = document.getElementById('pwaOriginStatus');
         pwaOriginStatusDiv.className = 'apiAvailable';
         pwaOriginStatusDiv.innerHTML = (translateUI.t('api-pwa-origin-label') || 'PWA Origin:') + ' ' + window.location.origin;
+        refreshArchiveDetails();
         // Add a warning colour to the API Status Panel if any of the above tests failed
         apiStatusPanel.classList.add(apiPanelClass);
         // Set visibility of UI elements. DEV: the question is not which mode we are in, but whether there is a Service
@@ -2234,6 +2296,9 @@ function setLocalArchiveFromFileList (files) {
  */
 async function archiveReadyCallback (archive) {
     selectedArchive = archive;
+    refreshArchiveDetails();
+    // Title, Description, Date and the article count arrive in the background about a second after the archive is ready
+    setTimeout(refreshArchiveDetails, 1500);
     // A css cache significantly speeds up the loading of CSS files (used by default in jQuery mode)
     selectedArchive.cssCache = new Map();
     if (selectedArchive.zimType !== 'zimit') {
