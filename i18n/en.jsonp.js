@@ -316,6 +316,8 @@ document.localeJson = {
       "alert-activecontentwarning-part2": "switch to ServiceWorker mode",
       "alert-activecontentwarning-part3": " to view all content in this ZIM.<br />Some content may still be available by searching above (or tap the search icon for a list).",
       "alert-activecontentwarning-part4": "Permanently hide",
+      "alert-incompletearchive-title": "Warning: ",
+      "alert-incompletearchive-message": "This archive is smaller than expected, so some articles or images may be missing. If you downloaded it, the download may not have finished.",
       "alert-update-version": "Version",
       "alert-update-available": "is ready to install. (Re-launch app to install.)",
       "alert-download-message": "<strong>Download</strong> If the download does not begin, please tap the following link:",

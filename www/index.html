@@ -842,6 +842,11 @@
                         <span data-i18n="alert-activecontentwarning-part3"> to view all content in this ZIM.<br />Some content may still be available by searching above (or tap the search icon for a list).</span>&nbsp;
                         [<a id="stop" data-i18n="alert-activecontentwarning-part4" href="#expertSettingsDiv" class="alert-link">Permanently hide</a>]
                     </div>
+                    <div id="incompleteArchiveAlert" style="display:none;" class="kiwix-alert alert alert-warning alert-dismissible fade show" role="alert">
+                        <button type="button" class="close" data-hide="alert">&times;</button>
+                        <strong data-i18n="alert-incompletearchive-title">Warning: </strong>
+                        <span data-i18n="alert-incompletearchive-message">This archive is smaller than expected, so some articles or images may be missing. If you downloaded it, the download may not have finished.</span>
+                    </div>
                 </div>
                 <iframe id="articleContent" class="articleIFrame" src="article.html" referrerpolicy="no-referrer" sandbox="allow-same-origin allow-scripts allow-modals allow-forms allow-popups allow-downloads"></iframe>
             </article>

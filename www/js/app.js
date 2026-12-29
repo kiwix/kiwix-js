@@ -2285,6 +2285,8 @@ async function archiveReadyCallback (archive) {
     }
     // The archive is set: go back to home page to start searching
     document.getElementById('btnHome').click();
+    // Warn (without blocking) if the archive is smaller than its header says, e.g. after an interrupted download [kiwix-js #1536]
+    uiUtil.displayIncompleteArchiveWarning(!!archive.file.isIncomplete);
     document.getElementById('downloadInstruction').style.display = 'none';
     // Reset selectFired flag to allow reselecting the same archive
     selectFired = false;

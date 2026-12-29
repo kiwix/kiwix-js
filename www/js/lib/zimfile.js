@@ -75,6 +75,18 @@ var tempFileId = 0;
  */
 var fileIDs = new Map();
 
+/**
+ * The magic number at the start of every ZIM archive (0x044D495A, i.e. "ZIM\x04" read as a little-endian integer)
+ * See https://wiki.openzim.org/wiki/ZIM_file_format#Header
+ */
+const ZIM_MAGIC_NUMBER = 0x044D495A;
+
+/**
+ * The size of the ZIM header in all current archives. Very early archives have a 72-byte header, which lacks the
+ * checksumPos field, but even these are larger than 80 bytes in total because the MIME type list follows the header
+ */
+const ZIM_HEADER_SIZE = 80;
+
 var readInt = function (data, offset, size) {
     var r = 0;
     for (var i = 0; i < size; i++) {
@@ -107,6 +119,8 @@ var readInt = function (data, offset, size) {
  * @property {Integer} mainPage Main page or 0xffffffff if no main page
  * @property {Integer} layoutPage Layout page or 0xffffffffff if no layout page
  * @property {Map} mimeTypes Extended property: the ZIM file's MIME type table rendered as a Map (calculated entry)
+ * @property {Boolean} isIncomplete Extended property: true if the archive can be read but is smaller than its header says
+ *     it should be (e.g. an interrupted download), so some articles or images may be missing
  */
 
 /**
@@ -449,6 +463,65 @@ function readMimetypeMap (file, mimeListPos, urlPtrPos) {
     });
 }
 
+/**
+ * Checks that a ZIM header describes an archive that can be read from a file set of the given total size. This rejects
+ * files that are empty, too small to hold a header, or that are not ZIM archives, and also archives that have been cut short
+ * before the structures that are needed to look up any entry (the MIME type list and the URL, title and cluster pointer lists)
+ * See https://wiki.openzim.org/wiki/ZIM_file_format#Header
+ * @param {Uint8Array} header The first (up to) 80 bytes of the archive
+ * @param {Integer} totalSize The total size in bytes of all the parts of the archive
+ * @throws {Error} If the archive cannot be read
+ */
+function checkHeader (header, totalSize) {
+    if (header.length < ZIM_HEADER_SIZE || totalSize < ZIM_HEADER_SIZE) {
+        throw new Error('The file is too small to contain a ZIM header');
+    }
+    if (readInt(header, 0, 4) !== ZIM_MAGIC_NUMBER) {
+        throw new Error('The file is not a ZIM archive (invalid magic number)');
+    }
+    var entryCount = readInt(header, 24, 4);
+    var clusterCount = readInt(header, 28, 4);
+    var titlePtrPos = readInt(header, 40, 8);
+    var mimeListPos = readInt(header, 56, 8);
+    if (mimeListPos < 72) {
+        throw new Error('The ZIM header is invalid (the MIME type list overlaps the header)');
+    }
+    // A title pointer list position of 0 means that the archive has no v0 title listing
+    var structures = [
+        { start: mimeListPos, size: 1 }, // MIME type list
+        { start: readInt(header, 32, 8), size: entryCount * 8 }, // URL pointer list
+        { start: titlePtrPos, size: titlePtrPos ? entryCount * 4 : 0 }, // Legacy title pointer list
+        { start: readInt(header, 48, 8), size: clusterCount * 8 } // Cluster pointer list
+    ];
+    structures.forEach(function (structure) {
+        if (structure.start + structure.size > totalSize) {
+            throw new Error('The archive is truncated or corrupt: it ends before its directory information');
+        }
+    });
+}
+
+/**
+ * Determines whether a readable archive is smaller than its header says it should be. Archives with an 80-byte header end
+ * with a 16-byte checksum whose position is given in the header. Early archives with a 72-byte header have no checksum
+ * position, so for these we check that the last cluster starts within the file. A file that is larger than expected is
+ * not flagged.
+ * @param {ZIMFile} zf The ZIM file, with its header values already set
+ * @param {Uint8Array} header The first 80 bytes of the archive
+ * @param {Integer} totalSize The total size in bytes of all the parts of the archive
+ * @returns {Promise<Boolean>} A Promise that resolves to true if the archive appears to be incomplete
+ */
+function isArchiveIncomplete (zf, header, totalSize) {
+    // DEV: In a 72-byte header, bytes 72-79 are the start of the MIME type list, not the checksum position
+    var checksumPos = zf.mimeListPos >= ZIM_HEADER_SIZE ? readInt(header, 72, 8) : 0;
+    if (checksumPos) {
+        return Promise.resolve(totalSize < checksumPos + 16);
+    }
+    if (!zf.clusterCount) return Promise.resolve(false);
+    return zf._readInteger(zf.clusterPtrPos + (zf.clusterCount - 1) * 8, 8).then(function (lastClusterPos) {
+        return lastClusterPos >= totalSize;
+    });
+}
+
 export default {
     /**
      * @param {Array<File>} fileArray An array of picked archive files
@@ -463,7 +536,11 @@ export default {
             if (nameA > nameB) return 1;
             return 0;
         });
-        return util.readFileSlice(fileArray[0], 0, 80).then(function (header) {
+        var totalSize = fileArray.reduce(function (size, file) {
+            return size + file.size;
+        }, 0);
+        return util.readFileSlice(fileArray[0], 0, ZIM_HEADER_SIZE).then(function (header) {
+            checkHeader(header, totalSize);
             var mimeListPos = readInt(header, 56, 8);
             var urlPtrPos = readInt(header, 32, 8);
             return readMimetypeMap(fileArray[0], mimeListPos, urlPtrPos).then(function (mapData) {
@@ -496,7 +573,11 @@ export default {
                 zf.mainPage = readInt(header, 64, 4);
                 zf.layoutPage = readInt(header, 68, 4);
                 zf.mimeTypes = mapData;
-                return zf;
+                return isArchiveIncomplete(zf, header, totalSize).then(function (isIncomplete) {
+                    zf.isIncomplete = isIncomplete;
+                    if (isIncomplete) console.warn('The archive ' + zf.name + ' is smaller than its header says it should be: some content may be missing');
+                    return zf;
+                });
             });
         });
     }
