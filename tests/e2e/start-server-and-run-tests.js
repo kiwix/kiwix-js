@@ -9,6 +9,7 @@
 
 import { spawn, spawnSync } from 'child_process';
 import http from 'http';
+import os from 'os';
 import { existsSync, statSync, readdirSync } from 'fs';
 import { join } from 'path';
 
@@ -222,8 +223,14 @@ function runTests() {
             shell: true
         });
 
-        testProcess.on('exit', (code) => {
-            testExitCode = code || 0;
+        testProcess.on('exit', (code, signal) => {
+            if (signal) {
+                console.error(`Test process terminated by signal ${signal}`);
+                const signalNumber = os.constants.signals[signal];
+                testExitCode = typeof signalNumber === 'number' ? 128 + signalNumber : 1;
+            } else {
+                testExitCode = code ?? 1;
+            }
             resolve();
         });
 
