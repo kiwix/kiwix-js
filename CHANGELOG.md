@@ -4,7 +4,7 @@ Please note that this application has changed its name over time.
 It was first called "Evopedia" (and was using the file format of Evopedia).
 Then it was renamed to "Kiwix HTML5" (and used the ZIM file format). Finally it was renamed "Kiwix JS".
 
-## Unreleased
+### Interim update Kiwix JS v4.4.3
 
 * ENHANCEMENT: New option in Configuration to make the text of articles larger or smaller
 * ENHANCEMENT: The app bundle is about 68% smaller because only the Font Awesome icons in use are included
