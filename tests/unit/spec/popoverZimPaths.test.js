@@ -4,6 +4,8 @@
  *
  * A '?' or '#' in a ZIM path has to be percent-encoded, or the browser reads it as the start of the querystring or the
  * anchor and requests the path without it. encodeURI does not encode either character [kiwix-js #1595].
+ *
+ * Links that lead outside the ZIM have to be left as they are, or they open a blank page [kiwix-js #1648].
  */
 
 import { assert } from 'chai';
@@ -13,11 +15,19 @@ import popovers from '../../../www/js/lib/popovers.js';
 const lede = '<p><img src="./Question%3F.png" width="100"> The quick brown fox jumps over the lazy dog while the program asked ' +
     '<a href="./What_Is_Love%3F">What Is Love?</a>, <a href="./C%23_(language)">C#</a> and <a href="./Caf%C3%A9">Café</a>, and nobody answered.</p>';
 
+const ledeWithExternalLinks = '<p>The quick brown fox jumps over the lazy dog, as told by <a href="https://de.wikipedia.org/wiki/Fuchs_(Tier)">(de)</a>, ' +
+    '<a href="http://example.com/fox?a=1#top">a website</a>, <a href="//fr.wiktionary.org/wiki/renard">Wiktionary</a>, ' +
+    '<a href="mailto:fox@example.com">the fox</a>, <a href="tel:+123456789">its phone</a>, <a href="./HTTP_404">HTTP 404</a>, ' +
+    '<a href="HTTP_cookie">HTTP cookie</a> and <a href="./Portal:Fox">Portal:Fox</a>.</p>';
+
 const archive = {
     getDirEntryByPath: function (path) {
         return Promise.resolve({ redirect: false, namespace: 'A', url: path.replace(/^A\//, '') });
     },
-    readUtf8File: function (entry, callback) { callback(entry, '<html><body>' + lede + '</body></html>'); }
+    readUtf8File: function (entry, callback) {
+        const content = entry.url === 'External_Links' ? ledeWithExternalLinks : lede;
+        callback(entry, '<html><body>' + content + '</body></html>');
+    }
 };
 
 // The popover is filled in after a 600 ms hover delay, so each test polls for it for up to 2 s
@@ -87,5 +97,21 @@ describe('Popover previews (ServiceWorker mode)', function () {
         const popover = await openPopover('./Why%3F/Some_Article');
         assert.isNotNull(popover, 'the popover was not filled in');
         assert.equal(popover.querySelector('p a').getAttribute('href'), '/A/Why%3F/What_Is_Love%3F');
+    });
+
+    it('does not rewrite links that lead outside the ZIM', async function () {
+        const popover = await openPopover('./External_Links');
+        assert.isNotNull(popover, 'the popover was not filled in');
+        const hrefs = Array.from(popover.querySelectorAll('p a')).map(a => a.getAttribute('href'));
+        assert.deepEqual(hrefs, [
+            'https://de.wikipedia.org/wiki/Fuchs_(Tier)',
+            'http://example.com/fox?a=1#top',
+            '//fr.wiktionary.org/wiki/renard',
+            'mailto:fox@example.com',
+            'tel:+123456789',
+            '/A/HTTP_404',
+            '/A/HTTP_cookie',
+            '/A/Portal%3AFox'
+        ]);
     });
 });
