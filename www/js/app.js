@@ -3527,6 +3527,17 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         });
     }
 
+    // Images, icons and stylesheets can be stored as redirects (e.g. in Zimit2 archives), which have no content of their own [kiwix-js #1476]
+    function resolveAssetRedirect (assetEntry, hops) {
+        if (!assetEntry || !assetEntry.isRedirect()) return assetEntry;
+        hops = hops || 0;
+        // Prevent an endless loop if the redirects of an archive are circular
+        if (hops >= 10) throw new Error('Too many redirects for ' + assetEntry.url);
+        return selectedArchive.resolveRedirect(assetEntry).then(function (targetEntry) {
+            return resolveAssetRedirect(targetEntry, hops + 1);
+        });
+    }
+
     function loadImagesJQuery () {
         // Make an array from the images that need to be processed
         var images = Array.prototype.slice.call(iframeArticleContent.contentDocument.querySelectorAll('img[data-kiwixurl]'));
@@ -3557,7 +3568,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 return;
             }
             var url = decodeURIComponent(imageUrl);
-            selectedArchive.getDirEntryByPath(url).then(function (dirEntry) {
+            selectedArchive.getDirEntryByPath(url).then(resolveAssetRedirect).then(function (dirEntry) {
                 selectedArchive.readBinaryFile(dirEntry, function (fileDirEntry, content) {
                     var mimetype = dirEntry.getMimetype();
                     uiUtil.feedNodeWithDataURI(image, 'src', content, mimetype, function () {
@@ -3634,7 +3645,8 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
         Array.prototype.slice.call(iframe.querySelectorAll('link[data-kiwixurl]')).forEach(function (link) {
             cssCount++;
             var linkUrl = link.getAttribute('data-kiwixurl');
-            var url = decodeURIComponent(selectedArchive.zimType === 'zimit' ? linkUrl : uiUtil.removeUrlParameters(linkUrl));
+            // The query string is part of the asset's ZIM URL in both types of Zimit archive
+            var url = decodeURIComponent(/zimit/.test(selectedArchive.zimType) ? linkUrl : uiUtil.removeUrlParameters(linkUrl));
             if (selectedArchive.cssCache.has(url)) {
                 var nodeContent = selectedArchive.cssCache.get(url);
                 if (/stylesheet/i.test(link.rel)) uiUtil.replaceCSSLinkWithInlineCSS(link, nodeContent);
@@ -3642,7 +3654,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
                 cssFulfilled++;
             } else {
                 if (params.assetsCache) document.getElementById('cachingAssets').style.display = '';
-                selectedArchive.getDirEntryByPath(url).then(function (dirEntry) {
+                selectedArchive.getDirEntryByPath(url).then(resolveAssetRedirect).then(function (dirEntry) {
                     if (!dirEntry) {
                         selectedArchive.cssCache.set(url, ''); // Prevent repeated lookups of this unfindable asset
                         throw new Error('DirEntry ' + typeof dirEntry);
