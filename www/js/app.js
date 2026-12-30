@@ -1522,10 +1522,10 @@ function launchBrowserExtensionServiceWorker () {
         console.log('Beam me up, Scotty!');
     };
     var checkPWAIsOnline = function () {
-        uiUtil.spinnerDisplay(true, (translateUI.t('dialog-serveraccess-check') || 'Checking server access...'));
+        uiUtil.spinnerDisplay(true, (translateUI.t('dialog-server-access-check') || 'Checking server access...'));
         uiUtil.checkServerIsAccessible(params.PWAServer + 'www/img/icons/kiwix-32.png', launchPWA, function () {
             uiUtil.spinnerDisplay(false);
-            uiUtil.systemAlert((translateUI.t('dialog-serveraccess-check-failed') || 'The server is not currently accessible! ' +
+            uiUtil.systemAlert((translateUI.t('dialog-server-access-check-failed') || 'The server is not currently accessible! ' +
                 '<br/><br/>(Kiwix needs one-time access to the server to cache the PWA).' +
                 '<br/>Please try again when you have a stable Internet connection.'), (translateUI.t('dialog-error-title') || 'Error!')).then(function () {
                 settingsStore.setItem('allowInternetAccess', false, Infinity);
