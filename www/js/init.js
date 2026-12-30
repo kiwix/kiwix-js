@@ -122,7 +122,9 @@ params['useHomeKeyToFocusSearchBar'] = getSetting('useHomeKeyToFocusSearchBar') 
 // A global parameter to turn on/off opening external links in new tab (for ServiceWorker mode)
 params['openExternalLinksInNewTabs'] = getSetting('openExternalLinksInNewTabs') !== false;
 // A global language override
-params['overrideBrowserLanguage'] = getSetting('languageOverride');
+params['overrideBrowserLanguage'] = /^(?:en|es|fr)$/.test(getSetting('languageOverride'))
+    ? getSetting('languageOverride')
+    : null;
 // A parameter to disable drag-and-drop
 params['disableDragAndDrop'] = getSetting('disableDragAndDrop') === true;
 // A parameter to access the URL of any extension that this app was launched from
@@ -217,7 +219,8 @@ var devOnlyParams = ['noPrompts', 'PWAServer', 'libraryUrl', 'altLibraryUrl', 'a
  */
 var validatedParams = {
     referrerExtensionURL: /^(?:moz|chrome)-extension:\/\/[^/]/,
-    contentInjectionMode: contentInjectionModes
+    contentInjectionMode: contentInjectionModes,
+    overrideBrowserLanguage: /^(?:en|es|fr)$/
 };
 
 /**
