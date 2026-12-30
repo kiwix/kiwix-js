@@ -473,7 +473,8 @@
                             <span id="persistentMessage"></span>
                         </div>
                         <div class="dropdown" style="float:right">
-                            <select class="form-control" tabindex="4" id="languageSelector" name="languageSelector" aria-labelledby="languageSelector">
+                            <label for="languageSelector" class="sr-only" data-i18n="configure-language-selector-default">Language</label>
+                            <select class="form-control" tabindex="4" id="languageSelector" name="languageSelector">
                                 <option data-i18n="configure-language-selector-default" selected class="dropdown-item" href="#" value="default">Language</a>
                                 <option class="dropdown-item" href="#" value="en">English</a>
                                 <option class="dropdown-item" href="#" value="fr">Français</a>
@@ -494,7 +495,7 @@
                                 <label tabindex="5" id="archiveFilesLbl" class="btn btn-light custom-file-upload">
                                     <input type="file" id="archiveFiles" multiple class="btn" 
                                         accept="application/octet-stream,.zim,.zimaa,.zimab,.zimac,.zimad,.zimae,.zimaf,.zimag,.zimah,.zimai,.zimaj,.zimak,.zimal,.zimam,.ziman,.zimao,.zimap,.zimaq,.zimar,.zimas,.zimat,.zimau,.zimav,.zimaw,.zimax,.zimay,.zimaz,.zimba,.zimbb,.zimbc,.zimbd,.zimbe,.zimbf,.zimbg,.zimbh,.zimbi,.zimbj,.zimbk,.zimbl,.zimbm,.zimbn,.zimbo,.zimbp,.zimbq,.zimbr,.zimbs,.zimbt,.zimbu,.zimbv,.zimbw,.zimbx,.zimby,.zimbz" />
-                                    <span data-i18n="home-btn-fileselect">Select ZIM File(s)</span>
+                                    <span id="archiveFilesLblText" data-i18n="home-btn-fileselect">Select ZIM File(s)</span>
                                 </label>
                                 <label tabindex="6" class="btn btn-light custom-file-upload" id="folderSelect" data-i18n="" style="display: none;" data-i18n="configure-btn-folderselect">
                                     <input type="file" id="archiveFolders" style="display: none;" webkitdirectory="true"/>
@@ -571,7 +572,7 @@
                                     </label>
                                 </div>
                                 <div class="form-group">
-                                    <label data-i18n-tip="configure-display-selectapptheme-tip" title="Allows selection of themes either for the app only, or for the app and the loaded content.">
+                                    <label for="appThemeSelect" data-i18n-tip="configure-display-selectapptheme-tip" title="Allows selection of themes either for the app only, or for the app and the loaded content.">
                                         <span data-i18n="configure-display-selectapptheme"><b>Select app theme</b> (content inversion is experimental):</span>
                                     </label>
                                     <select class="form-control" id="appThemeSelect">
