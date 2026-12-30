@@ -571,10 +571,11 @@ ZIMArchive.prototype.callLibzimWorker = function (parameters) {
 /**
  *
  * @param {DirEntry} dirEntry
- * @param {callbackDirEntry} callback
+ * @param {callbackDirEntry} [callback]
+ * @returns {Promise} A Promise for the target DirEntry, or for the return value of the callback if there is one
  */
 ZIMArchive.prototype.resolveRedirect = function (dirEntry, callback) {
-    this.file.dirEntryByUrlIndex(dirEntry.redirectTarget).then(callback);
+    return this.file.dirEntryByUrlIndex(dirEntry.redirectTarget).then(callback);
 };
 
 /**
