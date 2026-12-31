@@ -685,6 +685,96 @@ function replaceCSSLinkWithInlineCSS (link, cssContent, id) {
     }
     link.parentNode.replaceChild(cssElement, link);
 }
+function makeCssUrlRegex () {
+    // Match comments first so commented-out url() rules get skipped
+    return /(\/\*[\s\S]*?\*\/)|url\(\s*(?:"([^"]*)"\s*|'([^']*)'\s*|([^)]*))\)/gi;
+}
+
+function pickUrlMatch (doubleQuoted, singleQuoted, unquoted) {
+    if (doubleQuoted !== undefined) return doubleQuoted.trim();
+    if (singleQuoted !== undefined) return singleQuoted.trim();
+    return (unquoted || '').trim();
+}
+
+/**
+ * Resolves a single raw CSS url(...) value to a canonical ZIM path and optional #fragment.
+ * Returns null for empty values, pure #anchors, data:/http(s):/blob: schemes,
+ * protocol-relative // URLs, or malformed percent-encoding.
+ *
+ * @param {String} rawUrl Raw value extracted from url(...)
+ * @param {String} cssFullUrl Canonical ZIM path of the stylesheet (namespace/url)
+ * @param {String} zimType Archive type (e.g. 'open', 'zimit')
+ * @returns {{zimPath: String, fragment: String}|null} Resolved path and fragment, or null
+ */
+function resolveLocalCssUrl (rawUrl, cssFullUrl, zimType) {
+    if (!rawUrl || rawUrl.charAt(0) === '#') return null;
+    if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(rawUrl)) return null;
+
+    var hashIdx = rawUrl.indexOf('#');
+    var basePart = hashIdx === -1 ? rawUrl : rawUrl.slice(0, hashIdx);
+    var fragment = hashIdx === -1 ? '' : rawUrl.slice(hashIdx);
+    if (!basePart) return null;
+
+    var cleanUrl = zimType === 'zimit' ? basePart : removeUrlParameters(basePart);
+    if (!cleanUrl) return null;
+
+    try {
+        var zimPath = deriveZimUrlFromRelativeUrl(cleanUrl, cssFullUrl);
+        return zimPath ? { zimPath: zimPath, fragment: fragment } : null;
+    } catch (err) { // eslint-disable-line no-unused-vars
+        return null; // broken % encoding in one rule shouldn't break the whole file
+    }
+}
+
+/**
+ * Extracts deduplicated ZIM paths referenced by local url(...) tokens in a CSS string.
+ *
+ * @param {String} cssContent Raw stylesheet text
+ * @param {String} cssFullUrl Canonical ZIM path of the stylesheet (namespace/url)
+ * @param {String} zimType Archive type
+ * @returns {Array<String>} Unique ZIM asset paths
+ */
+function extractLocalCssAssetPaths (cssContent, cssFullUrl, zimType) {
+    if (!cssContent || !/url\(/i.test(cssContent)) return [];
+
+    var re = makeCssUrlRegex();
+    var paths = [];
+    var seen = Object.create(null);
+    var match;
+
+    while ((match = re.exec(cssContent)) !== null) {
+        if (match[1]) continue;
+        var resolved = resolveLocalCssUrl(pickUrlMatch(match[2], match[3], match[4]), cssFullUrl, zimType);
+        if (resolved && !seen[resolved.zimPath]) {
+            seen[resolved.zimPath] = true;
+            paths.push(resolved.zimPath);
+        }
+    }
+    return paths;
+}
+
+/**
+ * Replaces local url(...) tokens in a CSS string using a map of ZIM path -> data: URI.
+ * Missing or empty entries are left untouched.
+ *
+ * @param {String} cssContent Raw stylesheet text
+ * @param {String} cssFullUrl Canonical ZIM path of the stylesheet (namespace/url)
+ * @param {String} zimType Archive type
+ * @param {Object<String, String>} dataUriByPath Map from zimPath to data: URI
+ * @returns {String} Updated CSS text
+ */
+function replaceLocalCssUrls (cssContent, cssFullUrl, zimType, dataUriByPath) {
+    if (!cssContent || !dataUriByPath || !/url\(/i.test(cssContent)) return cssContent;
+
+    var re = makeCssUrlRegex();
+    return cssContent.replace(re, function (whole, comment, doubleQuoted, singleQuoted, unquoted) {
+        if (comment) return whole;
+        var resolved = resolveLocalCssUrl(pickUrlMatch(doubleQuoted, singleQuoted, unquoted), cssFullUrl, zimType);
+        if (!resolved || !Object.prototype.hasOwnProperty.call(dataUriByPath, resolved.zimPath)) return whole;
+        var dataUri = dataUriByPath[resolved.zimPath];
+        return dataUri ? 'url("' + dataUri + resolved.fragment + '")' : whole;
+    });
+}
 
 /**
  * Removes parameters and anchors from a URL
@@ -2105,6 +2195,9 @@ export default {
     getDataUriFromUint8Array: getDataUriFromUint8Array,
     determineCanvasElementsWorkaround: determineCanvasElementsWorkaround,
     replaceCSSLinkWithInlineCSS: replaceCSSLinkWithInlineCSS,
+    resolveLocalCssUrl: resolveLocalCssUrl,
+    extractLocalCssAssetPaths: extractLocalCssAssetPaths,
+    replaceLocalCssUrls: replaceLocalCssUrls,
     deriveZimUrlFromRelativeUrl: deriveZimUrlFromRelativeUrl,
     getReplayLinkZimUrl: getReplayLinkZimUrl,
     setUpTOC: setUpTOC,
