@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import uiUtil from '../../../www/js/lib/uiUtil.js';
 
+/* global describe, it */
 
 describe('Inline CSS url() helpers', function () {
     it('resolves double-quoted, single-quoted, and unquoted local URLs with whitespace', function () {
