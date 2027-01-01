@@ -2740,8 +2740,8 @@ function articleLoadedSW (iframeArticleContent) {
         if (params.recordArticleHistory && !params.isLandingPage) {
             recordVisitedArticle(getZimUrlFromLocation(iframeWindow.location), iframeArticleContent.contentDocument.title);
         }
-        // Reset UI when the article is unloaded
-        iframeArticleContent.contentWindow.onunload = function () {
+        // Reset UI when the article is unloaded (use pagehide since Chrome/Edge disable unload by default)
+        iframeArticleContent.contentWindow.onpagehide = function () {
             iframeArticleContent.loader = false;
             // remove eventListener to avoid memory leaks
             // iframeArticleContent.contentWindow.removeEventListener('keydown', focusPrefixOnHomeKey);
@@ -3403,7 +3403,7 @@ function displayArticleContentInIframe (dirEntry, htmlArticle) {
             // Configure home key press to focus #prefix only if the feature is in active state
             if (params.useHomeKeyToFocusSearchBar) { iframeArticleContent.contentWindow.addEventListener('keydown', focusPrefixOnHomeKey); }
             // when unloaded remove eventListener to avoid memory leaks
-            iframeArticleContent.contentWindow.onunload = function () {
+            iframeArticleContent.contentWindow.onpagehide = function () {
                 iframeArticleContent.contentWindow.removeEventListener('keydown', focusPrefixOnHomeKey);
             };
         }
