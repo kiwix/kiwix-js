@@ -27,6 +27,7 @@ import { By, Key, WebDriver, until } from 'selenium-webdriver';
 // import firefox from 'selenium-webdriver/firefox.js';
 import assert from 'assert';
 import paths from '../paths.js';
+import waitInArticleFrame from '../article-frame.js';
 
 // Get the BrowserStack environment variable
 const BROWSERSTACK = !!process.env.BROWSERSTACK_LOCAL_IDENTIFIER;
@@ -411,14 +412,12 @@ function runTests (driver, modes, keepDriver) {
                 } catch (e) {
                     // Do nothing
                 }
-                await driver.switchTo().frame('articleContent');
                 // Wait until the article has loaded and check title
-                await driver.sleep(750);
-                await driver.wait(async function () {
-                    const articleTitle = await driver.executeScript('return document.getElementById("titleHeading").innerText');
+                await waitInArticleFrame(driver, async function () {
+                    const articleTitle = await driver.executeScript('var el = document.getElementById("titleHeading"); return el && el.innerText');
                     // console.log('Article title: ' + articleTitle);
                     return articleTitle === 'Ray Charles';
-                }, 10000);
+                }, 10000, 'Ray Charles article did not load within timeout');
                 // Check that the article title is correct
                 const title = await driver.findElement(By.id('titleHeading')).getText();
                 assert.equal('Ray Charles', title);

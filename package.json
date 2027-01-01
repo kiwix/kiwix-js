@@ -1,7 +1,7 @@
 {
   "name": "kiwix-js",
   "productName": "Kiwix JS",
-  "version": "4.4.2",
+  "version": "4.4.3",
   "description": "Kiwix is an offline reader for content from Wikipedia, TED Talks, Stackexchange, and many other sources.",
   "type": "module",
   "scripts": {
@@ -32,7 +32,8 @@
     "node": "^20.19.0 || >=22.12.0"
   },
   "dependencies": {
-    "@fortawesome/fontawesome-free": "5.9.0",
+    "@fortawesome/fontawesome-svg-core": "1.2.19",
+    "@fortawesome/free-solid-svg-icons": "5.9.0",
     "@types/fs-extra": "^9.0.11",
     "bootstrap": "^4.6.2",
     "core-js": "3.30.2",

@@ -7,11 +7,12 @@ sed -i "/^\/dist\/$/d" .gitignore
 sed -i 's|/node_modules\*/|/node_modules/*\
 !/node_modules/@fortawesome\
 /node_modules/@fortawesome/*\
-!/node_modules/@fortawesome/fontawesome-free\
-/node_modules/@fortawesome/fontawesome-free/*\
-!/node_modules/@fortawesome/fontawesome-free/js\
-/node_modules/@fortawesome/fontawesome-free/js/*\
-!/node_modules/@fortawesome/fontawesome-free/js/all.js\
+!/node_modules/@fortawesome/fontawesome-svg-core\
+/node_modules/@fortawesome/fontawesome-svg-core/*\
+!/node_modules/@fortawesome/fontawesome-svg-core/index.es.js\
+!/node_modules/@fortawesome/free-solid-svg-icons\
+/node_modules/@fortawesome/free-solid-svg-icons/*\
+!/node_modules/@fortawesome/free-solid-svg-icons/index.es.js\
 !/node_modules/bootstrap\
 /node_modules/bootstrap/*\
 !/node_modules/bootstrap/dist\
