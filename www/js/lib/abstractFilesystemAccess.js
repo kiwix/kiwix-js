@@ -61,6 +61,32 @@ StorageFirefoxOS.prototype.get = function (path) {
 var regexpZIMFileName = /\.zim(aa)?$/i;
 
 /**
+ * Store the filenames as JSON so that literal pipes in names are preserved.
+ * @param {Array<String>} filenames The filenames to remember
+ * @param {String} [key] The settings key used for this list
+ */
+function storeZimFilenames (filenames, key = 'zimFilenames') {
+    settingsStore.setItem(key, JSON.stringify(filenames), Infinity);
+}
+
+/**
+ * Read the saved filename list, including lists stored by older versions.
+ * @param {String} [key] The settings key used for this list
+ * @returns {Array<String>} The saved filenames, or an empty list if none are stored
+ */
+function getStoredZimFilenames (key = 'zimFilenames') {
+    const stored = settingsStore.getItem(key);
+    if (!stored) return [];
+    try {
+        const filenames = JSON.parse(stored);
+        if (Array.isArray(filenames) && filenames.every(name => typeof name === 'string')) return filenames;
+    } catch {
+        // Older versions stored a pipe-separated string.
+    }
+    return stored.split('|');
+}
+
+/**
  * Searches for archive files or directories.
  * @returns {Promise<Array<string>>} Promise which is resolved with an array of
  *         paths and rejected with an error message.
@@ -169,7 +195,7 @@ async function refreshCachedDirectoryAccess () {
             fileNames.push(entry.name);
         }
     }
-    settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+    storeZimFilenames(fileNames);
     updateZimDropdownOptions(fileNames, '');
     return true;
 }
@@ -192,7 +218,7 @@ async function selectDirectoryFromPickerViaFileSystemApi () {
             }
         }
     }
-    settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+    storeZimFilenames(fileNames);
     updateZimDropdownOptions(fileNames, previousZimFile.length !== 0 ? lastZimName : '');
     cache.idxDB('zimFiles', handle, function () {
         // save file in DB
@@ -209,7 +235,7 @@ async function selectFileFromPickerViaFileSystemApi () {
     const [selectedFile] = fileHandles;
     const file = await selectedFile.getFile();
     const filenameList = [selectedFile.name];
-    settingsStore.setItem('zimFilenames', filenameList.join('|'));
+    storeZimFilenames(filenameList);
     cache.idxDB('zimFiles', selectedFile, function () {
         // file saved in DB
         updateZimDropdownOptions(filenameList, selectedFile.name);
@@ -275,9 +301,9 @@ function loadPreviousZimFile () {
     // It's a bit hacky but it works and I am not sure if there is any other way ATM
     setTimeout(() => {
         if (window.params.isFileSystemApiSupported || window.params.isWebkitDirApiSupported) {
-            const filenames = settingsStore.getItem('zimFilenames');
+            const filenames = getStoredZimFilenames();
             const selectedFile = settingsStore.getItem('previousZimFileName') || ''; 
-            if (filenames) updateZimDropdownOptions(filenames.split('|'), selectedFile);
+            if (filenames.length) updateZimDropdownOptions(filenames, selectedFile);
         }
     }, 200);
 }
@@ -305,7 +331,7 @@ function selectDirectoryFromPickerViaWebkit (fileList) {
             }
         }
     }
-    settingsStore.setItem('zimFilenames', filenames.join('|'), Infinity);
+    storeZimFilenames(filenames);
     updateZimDropdownOptions(filenames, previousZimFile.length ? lastFilename : '');
     return { files: zimFiles, selectedFile: previousZimFile };
 }
@@ -327,7 +353,7 @@ async function handleFolderOrFileDropViaFileSystemAPI (packet) {
             // save file in DB
             updateZimDropdownOptions([fileOrDirHandle.name], fileOrDirHandle.name);
         });
-        settingsStore.setItem('zimFilenames', [fileOrDirHandle.name].join('|'), Infinity);
+        storeZimFilenames([fileOrDirHandle.name]);
         return true;
     }
     if (fileOrDirHandle.kind === 'directory') {
@@ -335,7 +361,7 @@ async function handleFolderOrFileDropViaFileSystemAPI (packet) {
         for await (const entry of fileOrDirHandle.values()) {
             fileNames.push(entry.name);
         }
-        settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+        storeZimFilenames(fileNames);
         cache.idxDB('zimFiles', fileOrDirHandle, function () {
             updateZimDropdownOptions(fileNames, '');
             // save file in DB
@@ -357,7 +383,7 @@ async function handleFolderOrFileDropViaWebkit (event) {
         const file = await new Promise(function (resolve, reject) {
             entry.file(resolve, reject);
         });
-        settingsStore.setItem('zimFilenames', [entry.name].join('|'), Infinity);
+        storeZimFilenames([entry.name]);
         updateZimDropdownOptions([entry.name], entry.name);
         return { loadZim: true, files: [file] };
     } else if (entry.isDirectory) {
@@ -367,7 +393,7 @@ async function handleFolderOrFileDropViaWebkit (event) {
         files.forEach(function (file) {
             fileNames.push(file.name)
         });
-        settingsStore.setItem('zimFilenames', fileNames.join('|'), Infinity);
+        storeZimFilenames(fileNames);
         updateZimDropdownOptions(fileNames, '');
         return { loadZim: false, files: files };
     }
@@ -408,6 +434,8 @@ async function getFilesFromReader (reader) {
 
 export default {
     StorageFirefoxOS: StorageFirefoxOS,
+    storeZimFilenames: storeZimFilenames,
+    getStoredZimFilenames: getStoredZimFilenames,
     updateZimDropdownOptions: updateZimDropdownOptions,
     selectDirectoryFromPickerViaFileSystemApi: selectDirectoryFromPickerViaFileSystemApi,
     selectFileFromPickerViaFileSystemApi: selectFileFromPickerViaFileSystemApi,
