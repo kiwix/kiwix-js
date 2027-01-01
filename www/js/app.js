@@ -1510,9 +1510,8 @@ function launchBrowserExtensionServiceWorker () {
 var storages = [];
 function searchForArchivesInPreferencesOrStorage () {
     // First see if the list of archives is stored in the Settings Store
-    var listOfArchivesFromSettingsStore = settingsStore.getItem('listOfArchives');
-    if (listOfArchivesFromSettingsStore !== null && listOfArchivesFromSettingsStore !== undefined && listOfArchivesFromSettingsStore !== '') {
-        var directories = listOfArchivesFromSettingsStore.split('|');
+    var directories = abstractFilesystemAccess.getStoredZimFilenames('listOfArchives');
+    if (directories.length) {
         populateDropDownListOfArchives(directories);
     } else {
         searchForArchivesInStorage();
@@ -1570,9 +1569,8 @@ if (storages !== null && storages.length > 0) {
 } else if (!willJumpToRemoteExtension) {
     displayFileSelect();
     // Try to restore the archive list from settings (for browsers without persistent file access)
-    var zimFilenames = settingsStore.getItem('zimFilenames');
-    if (zimFilenames) {
-        var filenames = zimFilenames.split('|');
+    var filenames = abstractFilesystemAccess.getStoredZimFilenames();
+    if (filenames.length) {
         abstractFilesystemAccess.updateZimDropdownOptions(filenames, params.previousZimFileName || '');
     }
     if (archiveFiles.files && archiveFiles.files.length > 0) {
@@ -1635,7 +1633,7 @@ function populateDropDownListOfArchives (archiveDirectories) {
         }
     }
     // Store the list of archives in the Settings Store, to avoid rescanning at each start
-    settingsStore.setItem('listOfArchives', archiveDirectories.join('|'), Infinity);
+    abstractFilesystemAccess.storeZimFilenames(archiveDirectories, 'listOfArchives');
     if (comboArchiveList.options.length > 0) {
         var lastSelectedArchive = settingsStore.getItem('lastSelectedArchive');
         if (lastSelectedArchive !== null && lastSelectedArchive !== undefined && lastSelectedArchive !== '') {
@@ -1765,10 +1763,10 @@ function handleArchiveListChange () {
     if (webKitFileList === null) {
         // No cached file list - save what user clicked and prompt for file/directory access
         pendingSelectedArchive = selectedValue;
-        const zimFilenames = settingsStore.getItem('zimFilenames');
+        const zimFilenames = abstractFilesystemAccess.getStoredZimFilenames();
         // Use archiveFolders (directory picker) only if webkit directory API is supported
         // Otherwise always use archiveFiles (file picker) for legacy browsers like IE11
-        const element = params.isWebkitDirApiSupported && zimFilenames && zimFilenames.split('|').length > 1
+        const element = params.isWebkitDirApiSupported && zimFilenames.length > 1
             ? 'archiveFolders' : 'archiveFiles';
         if ('showPicker' in HTMLInputElement.prototype) {
             document.getElementById(element).showPicker();
@@ -1929,7 +1927,7 @@ function useLegacyFilePicker () {
         const allFilenames = Array.from(e.target.files).map(file => file.name);
         // updateZimDropdownOptions will filter to show only .zim and .zimaa files
         // (hiding .zimab, .zimac etc. which are continuation chunks)
-        settingsStore.setItem('zimFilenames', allFilenames.join('|'), Infinity);
+        abstractFilesystemAccess.storeZimFilenames(allFilenames);
         abstractFilesystemAccess.updateZimDropdownOptions(allFilenames, allFilenames[0]);
 
         // Count unique archives (group by base name without extension)
